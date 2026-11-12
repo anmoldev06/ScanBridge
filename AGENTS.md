@@ -1,0 +1,129 @@
+# ScanBridge — AI Agent & Developer Reference Guide (`AGENTS.md`)
+
+## 1. Project Overview & Architecture
+
+**ScanBridge** is an ultra-fast, wireless barcode and QR scanner bridge that turns an Android smartphone into a physical handheld barcode scanner gun for Windows. 
+It transmits decoded barcodes over local Wi-Fi with sub-50ms latency and injects them directly into the active Windows cursor using simulated keystrokes / clipboard paste.
+
+```
++---------------------------+                +------------------------------+
+|   Android Scanner App     |                |     Windows Receiver App     |
+| (Jetpack Compose, CameraX)|                |    (WPF, .NET 10, Win32)     |
++---------------------------+                +------------------------------+
+              |                                              |
+              | --- UDP Auto-Discovery (Port 8766 Beacon) -> |
+              |                                              |
+              | <======== WebSocket (Port 8765) ===========> |
+              |             Encrypted JSON Payloads          |
+              |                                              |
+              | -- Scan Done: Audio & Haptic Feedback        | -- Win32 SendInput Paste (Ctrl+V)
+              | -- Strict Screen-Space Viewfinder ROI        | -- Hardware Scan Code Enter (0x1C)
+              | -- Smart Distance Auto-Zoom (1x - 3x)        | -- System Tray & Mutex Protection
+```
+
+---
+
+## 2. Repository Structure
+
+```
+ScanBridge/
+├── android/                         # Android application (Kotlin, Jetpack Compose, CameraX)
+│   ├── app/src/main/
+│   │   ├── java/com/scanbridge/app/
+│   │   │   ├── core/Models.kt       # Data contracts, state definitions
+│   │   │   ├── network/             # WebSocket client, UDP discovery listener
+│   │   │   ├── scanner/
+│   │   │   │   ├── BarcodeAnalyzer.kt   # Screen-space ROI & ML Kit vision analysis
+│   │   │   │   └── FeedbackManager.kt   # 2800 Hz PCM SoundPool beep & haptics
+│   │   │   └── ui/
+│   │   │       ├── ScannerScreen.kt     # Compose viewfinder, dark mask, controls
+│   │   │       └── ScannerViewModel.kt  # State machine, hold trigger, auto-zoom
+│   │   └── res/                     # Icons, drawables, XML layouts
+├── windows/                         # Windows desktop solution (.NET 10 C#)
+│   ├── ScanBridge.App/              # WPF application & UI (Claude-styled warm editorial)
+│   ├── ScanBridge.Core/             # Interfaces, domain models, settings
+│   ├── ScanBridge.Input/            # Win32 SendInput Unicode & paste injector
+│   ├── ScanBridge.Network/          # HttpListener WebSocket server, UDP beacon
+│   ├── ScanBridge.Pairing/          # Token security, QR generator, IP resolver
+│   └── ScanBridge.Tests/            # xUnit automated test suite (17 tests)
+├── dist/                            # Production distribution binaries
+│   ├── android/                     # Signed APKs (Debug & Release)
+│   └── windows/                     # Standalone portable single-file ScanBridge.App.exe
+├── DESIGN-claude.md                 # Design system guidelines (warm editorial)
+├── PRD.md                           # Original Product Requirements Document
+└── PROJECT_STATUS.md                # Running changelog and development ledger
+```
+
+---
+
+## 3. Core Android Subsystems
+
+### A. Strict Screen-Space Viewfinder Bounding
+- Barcode candidates returned by ML Kit are mapped from camera image space into **physical screen pixels** using `PreviewView.ScaleType.FILL_CENTER` aspect ratio scaling:
+  ```kotlin
+  val scale = max(screenWidth / imgW, screenHeight / imgH)
+  val barcodeScreenX = box.centerX() * scale + ((screenWidth - imgW * scale) / 2f)
+  val barcodeScreenY = box.centerY() * scale + ((screenHeight - imgH * scale) / 2f)
+  ```
+- Any barcode whose center falls outside the visible 260dp square (`boxLeft..boxRight`, `boxTop..boxBottom`) is **completely discarded**.
+- If multiple barcodes are inside the square, the analyzer selects the candidate closest to the exact crosshair center: `(dx^2 + dy^2)`.
+
+### B. SoundPool Beep Engine (`FeedbackManager.kt`)
+- Generates a standalone 85ms 2800 Hz sine-wave RIFF/WAV buffer with 5ms attack/decay ramps.
+- Loaded into `SoundPool` with `AudioAttributes.USAGE_MEDIA`.
+- Guaranteed loud, audible acoustic feedback even when system/notification volume is silenced.
+
+### C. Hold-to-Scan & Auto-Zoom State Machine
+- Touching "HOLD TO SCAN" (`ACTION_DOWN`) activates ML Kit analysis (`isScanningActive = true`).
+- Lifting the finger (`ACTION_UP`) drops incoming frames at `ImageAnalysis` entry with 0% CPU/battery usage.
+- Upon successful scan, trigger auto-releases, halting the camera stream immediately to prevent duplicate scans.
+- When `AUTO` zoom is enabled, holding the trigger for >420ms without a decode automatically steps the camera to `2.0x` zoom, snapping back to `1.0x` immediately when scan completes.
+
+---
+
+## 4. Core Windows Subsystems
+
+### A. Dual-Mode Input Injection (`WindowsKeyboardInjector.cs`)
+- **Direct Paste (`Ctrl + V`)**: Fires `VK_CONTROL` + `VK_V` followed by a **65ms settle delay**.
+- **Hardware Scan Code Suffix**:
+  - `Enter`: `VK_RETURN = 0x0D`, `SCAN_RETURN = 0x1C` (25ms hold duration).
+  - `Tab`: `VK_TAB = 0x09`, `SCAN_TAB = 0x0F`.
+- The 65ms buffer allows Microsoft Excel, Google Sheets, and ERP web forms to commit the pasted clipboard content before the Enter key arrives, ensuring automatic row jumping (`Row 1 -> Row 2 -> Row 3`).
+
+### B. Single-Instance Mutex & Tray Lifecycle
+- Named Mutex `ScanBridge_SingleInstance_App_Mutex` prevents port 8765 address collisions (`WSAEADDRINUSE`).
+- If another instance is launched, it restores and focuses the existing window via `SetForegroundWindow` and terminates immediately.
+- "Run in background" checkbox controls whether clicking `[X]` minimizes to system tray or cleanly calls `Application.Current.Shutdown()`.
+
+---
+
+## 5. Build & Verification Commands
+
+### Windows Verification
+```powershell
+# Run unit tests
+dotnet test "windows\ScanBridge.Tests\ScanBridge.Tests.csproj"
+
+# Build and publish single-file portable release
+dotnet publish "windows\ScanBridge.App\ScanBridge.App.csproj" -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o "dist\windows"
+```
+
+### Android Verification
+```powershell
+# Run unit tests
+cd android
+.\gradlew.bat testDebugUnitTest
+
+# Assemble Release APK
+.\gradlew.bat assembleRelease
+```
+
+---
+
+## 6. Security & Networking Protocol
+
+| Channel | Protocol | Port | Description |
+| :--- | :--- | :--- | :--- |
+| **Discovery** | UDP Broadcast | `8766` | PC broadcasts `{ service: "scanbridge", name: "PC", ip: "...", port: 8765, token: "..." }` every 1.5s |
+| **Control & Data** | WebSocket | `8765` | Android establishes persistent connection; sends `{ type: "barcode", value: "...", format: "..." }` |
+| **Token Guard** | SHA-256 Auth | Header | PC token persisted in `%LOCALAPPDATA%\ScanBridge\pairing_token.txt` |

@@ -1,0 +1,398 @@
+﻿<Window x:Class="ScanBridge.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ScanBridge — Wireless Barcode Receiver"
+        Icon="icon.ico"
+        Height="720" Width="1040"
+        MinHeight="640" MinWidth="920"
+        WindowStartupLocation="CenterScreen"
+        Background="#FAF9F5" Foreground="#141413"
+        FontFamily="Segoe UI, Inter, sans-serif">
+    
+    <Window.Resources>
+        <!-- Claude Palette Colors -->
+        <SolidColorBrush x:Key="ClaudeCanvas" Color="#FAF9F5"/>
+        <SolidColorBrush x:Key="ClaudeCoral" Color="#CC785C"/>
+        <SolidColorBrush x:Key="ClaudeCoralHover" Color="#B8664B"/>
+        <SolidColorBrush x:Key="ClaudeSurfaceCard" Color="#EFE9DE"/>
+        <SolidColorBrush x:Key="ClaudeSurfaceDark" Color="#181715"/>
+        <SolidColorBrush x:Key="ClaudeSurfaceDarkElevated" Color="#252320"/>
+        <SolidColorBrush x:Key="ClaudeInk" Color="#141413"/>
+        <SolidColorBrush x:Key="ClaudeMuted" Color="#58575A"/>
+        <SolidColorBrush x:Key="ClaudeHairline" Color="#E6DFD8"/>
+        <SolidColorBrush x:Key="ClaudeSuccess" Color="#5DB872"/>
+
+        <!-- Claude Card Style -->
+        <Style x:Key="ClaudeCard" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource ClaudeSurfaceCard}"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="BorderBrush" Value="{StaticResource ClaudeHairline}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="20"/>
+            <Setter Property="Margin" Value="0,0,0,16"/>
+        </Style>
+
+        <Style x:Key="ClaudeDarkCard" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource ClaudeSurfaceDark}"/>
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="BorderBrush" Value="#252320"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="22"/>
+            <Setter Property="Margin" Value="0,0,0,16"/>
+        </Style>
+
+        <!-- Coral Button Style -->
+        <Style x:Key="CoralButton" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource ClaudeCoral}"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="16,8"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource ClaudeCoralHover}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SecondaryButton" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource ClaudeCanvas}"/>
+            <Setter Property="Foreground" Value="{StaticResource ClaudeInk}"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="BorderBrush" Value="{StaticResource ClaudeHairline}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Custom Minimalist ScrollBar Styles (Matching Claude Editorial Aesthetic) -->
+        <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="#D1CAC0"/>
+        <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="#CC785C"/>
+
+        <Style x:Key="ScrollThumb" TargetType="{x:Type Thumb}">
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Thumb}">
+                        <Border x:Name="ThumbBorder" Background="{StaticResource ScrollBarThumbBrush}" CornerRadius="4" Margin="1"/>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ThumbBorder" Property="Background" Value="{StaticResource ScrollBarThumbHoverBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="{x:Type ScrollBar}">
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="OverridesDefaultStyle" Value="true"/>
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Vertical">
+                    <Setter Property="Width" Value="8"/>
+                    <Setter Property="Height" Value="Auto"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="{x:Type ScrollBar}">
+                                <Grid Background="Transparent">
+                                    <Track x:Name="PART_Track" IsDirectionReversed="true">
+                                        <Track.Thumb>
+                                            <Thumb Style="{StaticResource ScrollThumb}"/>
+                                        </Track.Thumb>
+                                    </Track>
+                                </Grid>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Width" Value="Auto"/>
+                    <Setter Property="Height" Value="8"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="{x:Type ScrollBar}">
+                                <Grid Background="Transparent">
+                                    <Track x:Name="PART_Track">
+                                        <Track.Thumb>
+                                            <Thumb Style="{StaticResource ScrollThumb}"/>
+                                        </Track.Thumb>
+                                    </Track>
+                                </Grid>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Top Navigation Header -->
+        <Border Grid.Row="0" Background="{StaticResource ClaudeCanvas}" BorderBrush="{StaticResource ClaudeHairline}" BorderThickness="0,0,0,1" Padding="0,0,0,16" Margin="0,0,0,20">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Brand Title with Claude typography & Brand Logo -->
+                <StackPanel Orientation="Horizontal" Grid.Column="0" VerticalAlignment="Center">
+                    <Border Width="36" Height="36" CornerRadius="8" Margin="0,0,12,0" ClipToBounds="True">
+                        <Image Source="logo.png" Width="36" Height="36" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    </Border>
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="ScanBridge" FontFamily="Georgia, Times New Roman, serif" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource ClaudeInk}" Margin="0,0,8,0"/>
+                            <Border Background="{StaticResource ClaudeSurfaceCard}" CornerRadius="6" Padding="6,2" VerticalAlignment="Center">
+                                <TextBlock Text="v1.2" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource ClaudeMuted}"/>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Text="Ultra-Fast Wireless Barcode &amp; AWB Receiver" FontSize="12" Foreground="{StaticResource ClaudeMuted}"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Status Pill & Action Button -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border x:Name="ServerStatusBadge" Background="#E6F4EA" CornerRadius="8" Padding="12,6" Margin="0,0,12,0">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse x:Name="ServerStatusDot" Width="7" Height="7" Fill="{StaticResource ClaudeSuccess}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="ServerStatusText" Text="SERVER READY" FontSize="12" FontWeight="Bold" Foreground="#137333"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Button x:Name="BtnToggleServer" Click="BtnToggleServer_Click" Content="Stop Receiver" Style="{StaticResource CoralButton}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Main Workspace Grid -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="340"/>
+                <ColumnDefinition Width="20"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Column: Pairing & Configuration -->
+            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <!-- QR Pairing Card (Claude Cream Card) -->
+                    <Border Style="{StaticResource ClaudeCard}">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="Connect Android Scanner" FontFamily="Georgia, serif" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource ClaudeInk}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Open ScanBridge on phone on the same Wi-Fi. It will connect automatically or scan this QR:" FontSize="12" Foreground="{StaticResource ClaudeMuted}" HorizontalAlignment="Center" Margin="0,4,0,12" TextWrapping="Wrap" TextAlignment="Center"/>
+
+                            <!-- QR Code in crisp framed box -->
+                            <Border Background="White" Padding="10" CornerRadius="10" BorderBrush="{StaticResource ClaudeHairline}" BorderThickness="1" Width="190" Height="190" HorizontalAlignment="Center" Margin="0,0,0,12">
+                                <Image x:Name="ImgQrCode" Width="170" Height="170" Stretch="Uniform"/>
+                            </Border>
+
+                            <Button x:Name="BtnRefreshPairing" Click="BtnRefreshPairing_Click" Content="Regenerate Token" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Network & Device Card -->
+                    <Border Style="{StaticResource ClaudeCard}">
+                        <StackPanel>
+                            <TextBlock Text="Connection Details" FontFamily="Georgia, serif" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource ClaudeInk}" Margin="0,0,0,10"/>
+
+                            <Grid Margin="0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Connected Device:" Foreground="{StaticResource ClaudeMuted}" FontSize="12" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtConnectedDevice" Text="None (Listening...)" FontWeight="Bold" Foreground="{StaticResource ClaudeCoral}" 
+                                           Grid.Column="1" HorizontalAlignment="Right" FontSize="11" TextTrimming="CharacterEllipsis" Margin="8,0,0,0"
+                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                            </Grid>
+                            <Grid Margin="0,4">
+                                <TextBlock Text="Local IP Address:" Foreground="{StaticResource ClaudeMuted}" FontSize="12"/>
+                                <TextBlock x:Name="TxtLocalIp" Text="192.168.1.12" FontWeight="SemiBold" Foreground="{StaticResource ClaudeInk}" HorizontalAlignment="Right" FontSize="12"/>
+                            </Grid>
+                            <Grid Margin="0,4">
+                                <TextBlock Text="Port &amp; Discovery:" Foreground="{StaticResource ClaudeMuted}" FontSize="12"/>
+                                <TextBlock x:Name="TxtPort" Text="8765 (UDP Beacon Active)" FontWeight="SemiBold" Foreground="{StaticResource ClaudeInk}" HorizontalAlignment="Right" FontSize="12"/>
+                            </Grid>
+                            <Grid Margin="0,4,0,0">
+                                <TextBlock Text="Dual Mode Action:" Foreground="{StaticResource ClaudeMuted}" FontSize="12"/>
+                                <TextBlock Text="Auto Paste + Copy" FontWeight="Bold" Foreground="{StaticResource ClaudeSuccess}" HorizontalAlignment="Right" FontSize="12"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Action Suffix Card -->
+                    <Border Style="{StaticResource ClaudeCard}">
+                        <StackPanel>
+                            <TextBlock Text="After Barcode is Typed" FontFamily="Georgia, serif" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource ClaudeInk}" Margin="0,0,0,4"/>
+                            <TextBlock Text="Action performed immediately at cursor position:" FontSize="12" Foreground="{StaticResource ClaudeMuted}" Margin="0,0,0,10"/>
+
+                            <RadioButton x:Name="RadioSuffixEnter" Content="Press Enter key (Default)" IsChecked="True"
+                                         Foreground="{StaticResource ClaudeInk}" Margin="0,4" Checked="RadioSuffix_Checked"/>
+                            <RadioButton x:Name="RadioSuffixTab" Content="Press Tab key (Next field)"
+                                         Foreground="{StaticResource ClaudeInk}" Margin="0,4" Checked="RadioSuffix_Checked"/>
+                            <RadioButton x:Name="RadioSuffixNone" Content="Raw Barcode Only (No suffix key)"
+                                         Foreground="{StaticResource ClaudeInk}" Margin="0,4" Checked="RadioSuffix_Checked"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- System Behavior Card (Run in Background Toggle) -->
+                    <Border Style="{StaticResource ClaudeCard}" Margin="0,14,0,0">
+                        <StackPanel>
+                            <TextBlock Text="System Behavior" FontFamily="Georgia, serif" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource ClaudeInk}" Margin="0,0,0,4"/>
+                            <TextBlock Text="Configure app closing behavior:" FontSize="12" Foreground="{StaticResource ClaudeMuted}" Margin="0,0,0,10"/>
+
+                            <CheckBox x:Name="ChkRunInBackground" Content="Run in background (Minimize to tray on [X])"
+                                      IsChecked="False"
+                                      Foreground="{StaticResource ClaudeInk}" FontSize="12" FontWeight="SemiBold"
+                                      Checked="ChkRunInBackground_Changed" Unchecked="ChkRunInBackground_Changed"/>
+                            <TextBlock Text="When unchecked, closing the window completely exits ScanBridge."
+                                       FontSize="11" Foreground="{StaticResource ClaudeMuted}" Margin="20,4,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Right Column: Scanned Data & Live Status -->
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Dark Product Surface: Last Scanned Barcode Hero Card -->
+                <Border Grid.Row="0" Style="{StaticResource ClaudeDarkCard}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+                            <TextBlock Text="LAST SCANNED VALUE" FontSize="11" FontWeight="Bold" Foreground="{StaticResource ClaudeCoral}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                            <Border x:Name="BadgeBarcodeFormat" Background="{StaticResource ClaudeSurfaceDarkElevated}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                                <TextBlock x:Name="TxtBarcodeFormat" Text="READY" FontSize="10" FontWeight="SemiBold" Foreground="#FAF9F5"/>
+                            </Border>
+                            <TextBlock x:Name="TxtLastScanTimestamp" Text="" FontSize="11" Foreground="#A09D96" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+
+                        <!-- Large Crisp Barcode Text -->
+                        <TextBox x:Name="TxtLastBarcodeValue" Grid.Row="1" Text="Waiting for scan from phone..."
+                                 FontSize="26" FontWeight="Bold" FontFamily="Cascadia Code, Consolas, Courier New, monospace"
+                                 Foreground="#FAF9F5" Background="Transparent" BorderThickness="0" IsReadOnly="True"
+                                 TextWrapping="Wrap" Margin="0,6,0,10"/>
+
+                        <!-- Dual Action Confirmation Badge -->
+                        <Border Grid.Row="2" Background="{StaticResource ClaudeSurfaceDarkElevated}" CornerRadius="6" Padding="10,6" HorizontalAlignment="Left">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="✓ Auto-Pasted at Cursor (Ctrl+V)" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource ClaudeSuccess}" Margin="0,0,14,0"/>
+                                <TextBlock Text="✓ Copied to Clipboard" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource ClaudeCoral}"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <!-- Statistics & Test Injection Box -->
+                <Grid Grid.Row="1" Margin="0,0,0,16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="14"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="14"/>
+                        <ColumnDefinition Width="1.4*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource ClaudeCard}" Margin="0">
+                        <StackPanel>
+                            <TextBlock Text="Total Scans" FontSize="12" Foreground="{StaticResource ClaudeMuted}"/>
+                            <TextBlock x:Name="TxtTotalScans" Text="0" FontSize="26" FontWeight="Bold" Foreground="{StaticResource ClaudeInk}" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="2" Style="{StaticResource ClaudeCard}" Margin="0">
+                        <StackPanel>
+                            <TextBlock Text="Injected Keystrokes" FontSize="12" Foreground="{StaticResource ClaudeMuted}"/>
+                            <TextBlock x:Name="TxtTotalInjections" Text="0" FontSize="26" FontWeight="Bold" Foreground="{StaticResource ClaudeCoral}" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="4" Style="{StaticResource ClaudeCard}" Margin="0">
+                        <StackPanel>
+                            <TextBlock Text="Test Keystroke Injection" FontSize="12" Foreground="{StaticResource ClaudeMuted}"/>
+                            <Grid Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="TxtTestBarcode" Text="DELHIVERY-AWB-998822" Background="White" Foreground="{StaticResource ClaudeInk}"
+                                         BorderBrush="{StaticResource ClaudeHairline}" Padding="8,4" FontSize="12" VerticalAlignment="Center"/>
+                                <Button x:Name="BtnTestInject" Click="BtnTestInject_Click" Content="Type &amp; Copy" Grid.Column="1"
+                                        Style="{StaticResource CoralButton}" Margin="8,0,0,0" Padding="12,5"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Activity Log Card -->
+                <Border Grid.Row="2" Style="{StaticResource ClaudeDarkCard}" Margin="0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                            <TextBlock Text="Activity Feed" FontSize="13" FontWeight="SemiBold" Foreground="#FAF9F5"/>
+                            <Button x:Name="BtnClearLog" Click="BtnClearLog_Click" Content="Clear"
+                                    Background="Transparent" Foreground="#A09D96" BorderThickness="0"
+                                    Cursor="Hand" HorizontalAlignment="Right" FontSize="11"/>
+                        </Grid>
+
+                        <ListBox x:Name="ListLogs" Grid.Row="1" Background="{StaticResource ClaudeSurfaceDark}" BorderBrush="{StaticResource ClaudeSurfaceDarkElevated}"
+                                 Foreground="#A09D96" FontFamily="Cascadia Code, Consolas, monospace" FontSize="11" Padding="4"/>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- Bottom System Bar -->
+        <Border Grid.Row="2" Background="{StaticResource ClaudeSurfaceCard}" CornerRadius="8" Padding="14,8" Margin="0,16,0,0">
+            <Grid>
+                <TextBlock Text="Tip: ScanBridge runs silently in the system tray. Minimizing this window will not interrupt scanning."
+                           FontSize="11" Foreground="{StaticResource ClaudeMuted}" VerticalAlignment="Center"/>
+                <TextBlock Text="Status: Auto-Discovery Active" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource ClaudeSuccess}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

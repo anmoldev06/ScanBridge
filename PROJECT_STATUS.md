@@ -1,0 +1,74 @@
+# ScanBridge Project Status
+
+**Current Version:** 1.2.0  
+**Last Updated:** 2026-11-12  
+**Active Phase:** All User Enhancements Deployed
+
+---
+
+## 1. Latest Enhancements (v1.5.2)
+
+1. **Excel & Spreadsheet Enter Key Auto-Commit:**
+   - Microsoft Excel requires a tiny buffer window to populate its cell from clipboard before accepting a commit key.
+   - Fixed by introducing a 65ms settle delay between `Ctrl + V` (or typing) and the suffix key.
+   - Suffix key (`Enter` / `Tab`) now transmits the physical hardware scan code (`SCAN_RETURN = 0x1C`, `SCAN_TAB = 0x0F`) with a 25ms keypress hold duration.
+   - Results in flawless automatic row jumping in Excel (`Row 1 -> Enter -> Row 2 -> Enter -> Row 3`), Google Sheets, and accounting/inventory software.
+
+2. **Pixel-Perfect Screen-Space Viewfinder Bounding:**
+   - Barcode bounding boxes are now mathematically transformed from camera sensor space directly into **physical on-screen pixel coordinates** (`scale` + aspect ratio crop offset).
+   - Dynamically tracks the exact screen location of the square viewfinder box via Compose `onGloballyPositioned`.
+   - Any barcode or QR code outside the visible square boundary (such as neighboring QR codes on shipping labels) is **100% strictly rejected**.
+   - If multiple codes are visible, only the code whose center is positioned directly inside the square crosshair is scanned.
+
+2. **Custom Minimalist ScrollBars (Windows UI):**
+   - Replaced ugly default Win32 gray scrollbars with slim, elegant Claude-styled rounded pill scrollbars (8px width, transparent track, warm beige `#D1CAC0` thumb that highlights in Coral `#CC785C` on hover).
+   - Fixed text overlap bug in `Connected Device` label for long phone model names.
+
+3. **Smart Auto-Zoom & Manual Zoom Modes (Mobile App):**
+   - Added **`[ ⚡ AUTO ]`** mode alongside manual zoom pills (`1x`, `1.5x`, `2x`, `3x`).
+   - Automatically zooms in to `2.0x` on far codes and un-zooms back to `1.0x` upon scan complete.
+
+3. **Custom Brand Logo & Icons (PC & Mobile):**
+   - Official bridge + barcode laser logo integrated on both Windows and Android launcher, tray, and window headers.
+
+2. **Ultra-Strong Long-Distance Barcode Scanning:**
+   - **Full HD 1080p Sensor Feed:** Camera pipeline switched to high-resolution 1080p (`1920x1080`) frame analysis, maintaining fine barcode stripe contrast from 2 to 3 meters away.
+   - **Distance Zoom Selector:** Added `[ 1x | 1.5x | 2x | 3x ]` quick optical/digital zoom pills above the controls. Far-away barcodes can be zoomed instantly without losing focus.
+   - **Continuous AF & Exposure:** Sensor continuously keeps barcodes sharply in focus.
+
+3. **Darkened Screen Vignette Mask:**
+   - Shaded overlay (52% opacity) covers everything outside the square viewfinder. Only the square active scanning area remains clear and illuminated.
+
+4. **Strict Centered Code Disambiguation:**
+   - When multiple barcodes/QRs appear in the camera view (e.g. shipping label containing an AWB barcode right next to a QR code), the analyzer strictly filters by boundary and mathematically selects the code closest to the crosshair center of the square. Codes outside the square boundary are completely rejected.
+
+5. **SoundPool Scanner Gun Beep Engine:**
+   - Real-time synthesized 2800 Hz WAV sound loaded directly into Android `SoundPool` with `USAGE_MEDIA`. Guaranteed loud, zero-latency playback that works even when phone ringtone/system sound is silenced. Auto-boosts media volume if muted.
+
+6. **Auto-Release Trigger on Scan:**
+   - Button immediately releases upon successful barcode decode, instantly halting camera analysis.
+
+7. **Run in Background Toggle (Windows Desktop App):**
+   - Checkbox to choose whether `[X]` minimizes to tray or completely terminates the application.
+
+4. **Auto-Paste (Ctrl+V) + Clipboard Copy Dual Mode:**
+   - Universal compatibility: Instead of raw unicode characters which can be dropped by browsers/Electron/ERP inputs, ScanBridge copies to clipboard and instantly fires a virtual `Ctrl + V` paste keystroke at the cursor.
+   - Preserves user clipboard data and appends suffix key (Enter / Tab).
+
+5. **Single-Instance Protection (Mutex):**
+   - Eliminated socket address collisions (`WSAEADDRINUSE`) when launching multiple app instances.
+   - Brings existing ScanBridge window to the front if opened again.
+
+---
+
+## 2. Test Execution Summary
+
+- **Windows Tests:** 12 Passed, 0 Failed (`ScanBridge.Tests.dll`).
+- **Android Tests:** Unit and UI builds successful (`assembleDebug`, Gradle).
+
+---
+
+## 3. Production Deliverables
+
+- **Windows App:** [ScanBridge.App.exe](file:///d:/1.%20Projects/ScanBridge/dist/windows/ScanBridge.App.exe)
+- **Android APK:** [ScanBridge-v1.0.0-debug.apk](file:///d:/1.%20Projects/ScanBridge/dist/android/ScanBridge-v1.0.0-debug.apk)

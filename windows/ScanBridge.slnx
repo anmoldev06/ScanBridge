@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="ScanBridge.App/ScanBridge.App.csproj" />
+  <Project Path="ScanBridge.Core/ScanBridge.Core.csproj" />
+  <Project Path="ScanBridge.Input/ScanBridge.Input.csproj" />
+  <Project Path="ScanBridge.Network/ScanBridge.Network.csproj" />
+  <Project Path="ScanBridge.Pairing/ScanBridge.Pairing.csproj" />
+  <Project Path="ScanBridge.Tests/ScanBridge.Tests.csproj" />
+</Solution>

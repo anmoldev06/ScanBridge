@@ -1,0 +1,33 @@
+# .NET / Visual Studio / JetBrains
+bin/
+obj/
+*.user
+*.userosscache
+*.sln.docstates
+.vs/
+.idea/
+*.suo
+*.userprefs
+*.pdb
+crash.log
+
+# Android / Gradle / Kotlin
+.gradle/
+build/
+android/app/build/
+android/.gradle/
+android/.kotlin/
+.kotlin/
+local.properties
+.cxx/
+*.apk
+!dist/android/*.apk
+*.aab
+*.log
+
+# OS files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
