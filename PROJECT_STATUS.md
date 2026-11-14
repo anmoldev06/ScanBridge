@@ -1,12 +1,34 @@
 # ScanBridge Project Status
 
-**Current Version:** 1.2.0  
-**Last Updated:** 2026-11-12  
-**Active Phase:** All User Enhancements Deployed
+**Current Version:** 1.6.0  
+**Last Updated:** 2026-11-14  
+**Active Phase:** In-App OTA Updates & Adjustable Viewfinder
 
 ---
 
-## 1. Latest Enhancements (v1.5.2)
+## 1. Latest Enhancements (v1.6.0)
+
+1. **In-App Self-Updating / OTA (Over-The-Air) Updates:**
+   - Standalone GitHub Releases updater service (`AppUpdater.kt`) for sideloaded/direct APK distributions.
+   - Automatically queries `anmoldev06/ScanBridge/releases/latest` in background or manually via Settings.
+   - Shows a Claude-styled update card with version badge, package size, and release changelog.
+   - In-app background APK downloader with live progress percentage bar.
+   - Native `FileProvider` (`REQUEST_INSTALL_PACKAGES`) triggers the Android package installer directly on-device without needing a PC or manual browser download.
+
+2. **Freely Adjustable & Resizable Scanner Viewfinder:**
+   - Replaced static 260dp box with dynamic draggable viewfinder.
+   - Tactile bottom-right drag handle (`Icons.Default.OpenInFull`) allows resizing width and height freely to fit any barcode shape.
+   - **Aspect Ratio Presets:** 1-tap switches for **`1D Barcode`** (320 × 130 dp wide for parcel/shipping labels) and **`Square QR`** (260 × 260 dp standard).
+   - **1-Tap Reset Button:** A dedicated "↺ Reset" button instantly restores the viewfinder to default 260 × 260 dp.
+   - Dynamically adapts the 52% dark vignette camera mask, laser sweep line, and mathematical screen-space ROI candidate filter.
+   - Viewfinder preference persisted across app restarts via `SharedPreferences`.
+
+3. **Release-Only APK Distribution:**
+   - Debug APK builds discontinued; exclusively builds signed release packages (`ScanBridge-v1.1.0-release.apk` & `ScanBridge-release.apk`).
+
+---
+
+## 2. Previous Enhancements (v1.5.2)
 
 1. **Excel & Spreadsheet Enter Key Auto-Commit:**
    - Microsoft Excel requires a tiny buffer window to populate its cell from clipboard before accepting a commit key.

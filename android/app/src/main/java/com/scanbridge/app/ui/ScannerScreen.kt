@@ -13,6 +13,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -30,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -48,6 +50,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.scanbridge.app.core.ConnectionState
 import com.scanbridge.app.scanner.BarcodeAnalyzer
+import com.scanbridge.app.updater.UpdateStatus
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -163,20 +166,21 @@ fun ScannerScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // 2. Viewfinder Target Frame (QR-style Square Boundary with Corner Brackets & Darkened Mask)
+        // 2. Viewfinder Target Frame (Adjustable Boundary with Drag Resize & Darkened Mask)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = 140.dp),
             contentAlignment = Alignment.Center
         ) {
-            // Darkened Vignette Mask (darkens camera feed outside the square target)
+            // Darkened Vignette Mask (darkens camera feed outside the adjustable target)
             androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                val squarePx = 260.dp.toPx()
-                val left = (size.width - squarePx) / 2f
-                val top = (size.height - squarePx) / 2f
-                val right = left + squarePx
-                val bottom = top + squarePx
+                val boxWidthPx = with(density) { uiState.viewfinderWidthDp.dp.toPx() }
+                val boxHeightPx = with(density) { uiState.viewfinderHeightDp.dp.toPx() }
+                val left = (size.width - boxWidthPx) / 2f
+                val top = (size.height - boxHeightPx) / 2f
+                val right = left + boxWidthPx
+                val bottom = top + boxHeightPx
                 val maskColor = Color.Black.copy(alpha = 0.52f)
 
                 // Top mask
@@ -184,9 +188,9 @@ fun ScannerScreen(
                 // Bottom mask
                 drawRect(maskColor, androidx.compose.ui.geometry.Offset(0f, bottom), androidx.compose.ui.geometry.Size(size.width, size.height - bottom))
                 // Left mask
-                drawRect(maskColor, androidx.compose.ui.geometry.Offset(0f, top), androidx.compose.ui.geometry.Size(left, squarePx))
+                drawRect(maskColor, androidx.compose.ui.geometry.Offset(0f, top), androidx.compose.ui.geometry.Size(left, boxHeightPx))
                 // Right mask
-                drawRect(maskColor, androidx.compose.ui.geometry.Offset(right, top), androidx.compose.ui.geometry.Size(size.width - right, squarePx))
+                drawRect(maskColor, androidx.compose.ui.geometry.Offset(right, top), androidx.compose.ui.geometry.Size(size.width - right, boxHeightPx))
             }
 
             val frameBorderColor = when {
@@ -195,10 +199,10 @@ fun ScannerScreen(
                 else -> Color.White.copy(alpha = 0.40f)
             }
 
-            // Square QR Scanner Viewfinder Box (260dp x 260dp)
+            // Adjustable Scanner Viewfinder Box
             Box(
                 modifier = Modifier
-                    .size(260.dp)
+                    .size(width = uiState.viewfinderWidthDp.dp, height = uiState.viewfinderHeightDp.dp)
                     .onGloballyPositioned { coordinates ->
                         val pos = coordinates.positionInRoot()
                         val size = coordinates.size
@@ -280,15 +284,16 @@ fun ScannerScreen(
                     drawLine(frameBorderColor, androidx.compose.ui.geometry.Offset(size.width, size.height - cornerLen), androidx.compose.ui.geometry.Offset(size.width, size.height - r), strokeW)
                 }
 
-                // Red Laser Scan Line sweeping vertically inside the square box
+                // Red Laser Scan Line sweeping vertically inside the custom box
                 if (isScanningActive && !uiState.isPairingMode) {
+                    val maxLaserY = (uiState.viewfinderHeightDp - 25).coerceAtLeast(10f)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 8.dp)
                             .height(2.5.dp)
                             .align(Alignment.TopCenter)
-                            .offset(y = (laserOffset * 235).dp)
+                            .offset(y = (laserOffset * maxLaserY).dp)
                             .background(ClaudeCoral)
                     )
                 }
@@ -297,7 +302,7 @@ fun ScannerScreen(
                 Text(
                     text = when {
                         uiState.isPairingMode -> "Scan Windows QR Code"
-                        isScanningActive -> "Scanning inside square..."
+                        isScanningActive -> "Scanning inside boundary..."
                         else -> "Hold button below to scan"
                     },
                     color = if (isScanningActive) ClaudeCoral else Color.White.copy(alpha = 0.8f),
@@ -309,6 +314,100 @@ fun ScannerScreen(
                         .background(ClaudeSurfaceDark.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
                         .padding(horizontal = 10.dp, vertical = 3.dp)
                 )
+
+                // Tactile Drag Handle at Bottom-Right Corner to Resize Viewfinder Freely
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .offset(x = 6.dp, y = 6.dp)
+                        .size(34.dp)
+                        .background(ClaudeCoral, RoundedCornerShape(10.dp))
+                        .border(1.5.dp, Color.White, RoundedCornerShape(10.dp))
+                        .pointerInput(density) {
+                            detectDragGestures { change, dragAmount ->
+                                change.consume()
+                                val deltaX = dragAmount.x / density.density
+                                val deltaY = dragAmount.y / density.density
+                                viewModel.adjustViewfinderSize(deltaX, deltaY)
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.OpenInFull,
+                        contentDescription = "Drag to Resize Viewfinder",
+                        tint = Color.White,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+
+            // Quick Presets & Reset Viewfinder Pill Bar
+            Row(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset(y = ((uiState.viewfinderHeightDp / 2f) + 26).dp)
+                    .background(ClaudeSurfaceDark.copy(alpha = 0.88f), RoundedCornerShape(20.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // 1D Barcode preset
+                val is1D = (uiState.viewfinderWidthDp == 320f && uiState.viewfinderHeightDp == 130f)
+                Text(
+                    text = "1D Barcode",
+                    fontSize = 11.sp,
+                    fontWeight = if (is1D) FontWeight.Bold else FontWeight.Medium,
+                    color = if (is1D) ClaudeCoral else Color.White.copy(alpha = 0.8f),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { viewModel.setViewfinderDimensions(320f, 130f) }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+
+                Text("•", color = Color.White.copy(alpha = 0.3f), fontSize = 10.sp)
+
+                // Square QR preset
+                val isSquare = (uiState.viewfinderWidthDp == 260f && uiState.viewfinderHeightDp == 260f)
+                Text(
+                    text = "Square QR",
+                    fontSize = 11.sp,
+                    fontWeight = if (isSquare) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSquare) ClaudeCoral else Color.White.copy(alpha = 0.8f),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { viewModel.resetViewfinderSize() }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+
+                // Reset Button when user has customized the viewfinder
+                if (uiState.isCustomViewfinderSize) {
+                    Text("•", color = Color.White.copy(alpha = 0.3f), fontSize = 10.sp)
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ClaudeCoral.copy(alpha = 0.25f))
+                            .clickable { viewModel.resetViewfinderSize() }
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Reset",
+                            tint = ClaudeCoral,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = "Reset",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ClaudeCoral
+                        )
+                    }
+                }
             }
         }
 
@@ -717,8 +816,20 @@ fun ScannerScreen(
                 onToggleBeep = { viewModel.toggleBeep() },
                 onToggleVibration = { viewModel.toggleVibration() },
                 onToggleAutoZoom = { viewModel.toggleAutoZoom() },
+                onResetViewfinder = { viewModel.resetViewfinderSize() },
+                onCheckUpdates = { viewModel.checkUpdatesManual() },
                 onReconnect = { viewModel.reconnect() },
                 onClearPairing = { viewModel.clearSavedPairing() }
+            )
+        }
+
+        // 8. In-App Update Dialog (Self-Updating OTA Dialog)
+        if (uiState.isUpdateDialogVisible) {
+            UpdateDialog(
+                status = uiState.updateStatus,
+                onDownload = { url -> viewModel.startUpdateDownload(url) },
+                onInstall = { apkFile -> viewModel.appUpdater.triggerApkInstall(apkFile) },
+                onDismiss = { viewModel.dismissUpdateDialog() }
             )
         }
     }
@@ -890,6 +1001,8 @@ fun SettingsDialog(
     onToggleBeep: () -> Unit,
     onToggleVibration: () -> Unit,
     onToggleAutoZoom: () -> Unit,
+    onResetViewfinder: () -> Unit,
+    onCheckUpdates: () -> Unit,
     onReconnect: () -> Unit,
     onClearPairing: () -> Unit
 ) {
@@ -968,6 +1081,57 @@ fun SettingsDialog(
 
                 HorizontalDivider(color = ClaudeHairline)
 
+                // Viewfinder Size Setting & Reset
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Scanner Viewfinder", color = ClaudeInk, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            text = "${uiState.viewfinderWidthDp.toInt()} × ${uiState.viewfinderHeightDp.toInt()} dp" +
+                                    if (uiState.isCustomViewfinderSize) " (Custom Size)" else " (Standard Square)",
+                            color = ClaudeMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    if (uiState.isCustomViewfinderSize) {
+                        OutlinedButton(
+                            onClick = onResetViewfinder,
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Text("Reset", color = ClaudeCoral, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = ClaudeHairline)
+
+                // In-App Updates Setting
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("App Updates", color = ClaudeInk, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("Current version: v1.1.0", color = ClaudeMuted, fontSize = 11.sp)
+                    }
+                    OutlinedButton(
+                        onClick = onCheckUpdates,
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) {
+                        Text("Check Now", color = ClaudeCoral, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                HorizontalDivider(color = ClaudeHairline)
+
                 // Connected PC info
                 Text(
                     text = "Connected PC: " + (uiState.pairedPc?.name ?: "None"),
@@ -1004,6 +1168,174 @@ fun SettingsDialog(
         confirmButton = {
             TextButton(onClick = onClose) {
                 Text("Done", color = ClaudeCoral, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+@Composable
+fun UpdateDialog(
+    status: UpdateStatus,
+    onDownload: (String) -> Unit,
+    onInstall: (java.io.File) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = {
+            if (status !is UpdateStatus.Downloading) onDismiss()
+        },
+        containerColor = ClaudeCanvas,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.SystemUpdate,
+                    contentDescription = null,
+                    tint = ClaudeCoral,
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = when (status) {
+                        is UpdateStatus.Checking -> "Checking for Updates..."
+                        is UpdateStatus.UpdateAvailable -> "New Update Available!"
+                        is UpdateStatus.Downloading -> "Downloading Update..."
+                        is UpdateStatus.ReadyToInstall -> "Download Complete"
+                        is UpdateStatus.UpToDate -> "ScanBridge is Up to Date"
+                        is UpdateStatus.Error -> "Update Check"
+                        else -> "App Update"
+                    },
+                    color = ClaudeInk,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 18.sp
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when (status) {
+                    is UpdateStatus.Checking -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                color = ClaudeCoral,
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.5.dp
+                            )
+                            Text("Checking GitHub for latest release...", color = ClaudeBody, fontSize = 13.sp)
+                        }
+                    }
+                    is UpdateStatus.UpdateAvailable -> {
+                        Text(
+                            text = "A new version (v${status.latestVersion}) is available. Current installed: v${status.currentVersion}",
+                            color = ClaudeBody,
+                            fontSize = 13.sp
+                        )
+                        if (status.apkSizeMb > 0) {
+                            Text(
+                                text = "Package Size: %.1f MB".format(status.apkSizeMb),
+                                color = ClaudeMuted,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        if (status.releaseNotes.isNotBlank()) {
+                            Text(
+                                text = "What's New:",
+                                color = ClaudeInk,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(ClaudeSurfaceCard, RoundedCornerShape(8.dp))
+                                    .padding(10.dp)
+                            ) {
+                                Text(
+                                    text = status.releaseNotes,
+                                    color = ClaudeBody,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    }
+                    is UpdateStatus.Downloading -> {
+                        Text(
+                            text = "Downloading ScanBridge update (${status.progressPercent}%)...",
+                            color = ClaudeBody,
+                            fontSize = 13.sp
+                        )
+                        LinearProgressIndicator(
+                            progress = { status.progressPercent / 100f },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = ClaudeCoral,
+                            trackColor = ClaudeHairline
+                        )
+                    }
+                    is UpdateStatus.ReadyToInstall -> {
+                        Text(
+                            text = "Download finished successfully. Tap Install below to upgrade ScanBridge.",
+                            color = ClaudeBody,
+                            fontSize = 13.sp
+                        )
+                    }
+                    is UpdateStatus.UpToDate -> {
+                        Text(
+                            text = "You are already using the latest version of ScanBridge. No update needed!",
+                            color = ClaudeBody,
+                            fontSize = 13.sp
+                        )
+                    }
+                    is UpdateStatus.Error -> {
+                        Text(
+                            text = status.message,
+                            color = Color(0xFFDC2626),
+                            fontSize = 13.sp
+                        )
+                    }
+                    else -> {}
+                }
+            }
+        },
+        confirmButton = {
+            when (status) {
+                is UpdateStatus.UpdateAvailable -> {
+                    Button(
+                        onClick = { onDownload(status.downloadUrl) },
+                        colors = ButtonDefaults.buttonColors(containerColor = ClaudeCoral),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Update Now", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+                is UpdateStatus.ReadyToInstall -> {
+                    Button(
+                        onClick = { onInstall(status.apkFile) },
+                        colors = ButtonDefaults.buttonColors(containerColor = ClaudeCoral),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Install", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+                is UpdateStatus.UpToDate, is UpdateStatus.Error -> {
+                    TextButton(onClick = onDismiss) {
+                        Text("OK", color = ClaudeCoral, fontWeight = FontWeight.Bold)
+                    }
+                }
+                else -> {}
+            }
+        },
+        dismissButton = {
+            if (status is UpdateStatus.UpdateAvailable) {
+                TextButton(onClick = onDismiss) {
+                    Text("Later", color = ClaudeMuted)
+                }
             }
         }
     )

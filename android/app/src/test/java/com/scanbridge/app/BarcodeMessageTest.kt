@@ -86,4 +86,13 @@ class BarcodeMessageTest {
         // "ITEM-1" again after suppression window (1500ms later) -> accepted!
         assertTrue(shouldProcess("ITEM-1", t0 + 2000))
     }
+
+    @Test
+    fun testAppUpdater_VersionComparison() {
+        assertTrue(com.scanbridge.app.updater.AppUpdater.isNewerVersion("1.0.0", "1.1.0"))
+        assertTrue(com.scanbridge.app.updater.AppUpdater.isNewerVersion("1.1.0", "1.1.1"))
+        assertTrue(com.scanbridge.app.updater.AppUpdater.isNewerVersion("1.1.0", "2.0.0"))
+        assertFalse(com.scanbridge.app.updater.AppUpdater.isNewerVersion("1.1.0", "1.1.0"))
+        assertFalse(com.scanbridge.app.updater.AppUpdater.isNewerVersion("1.2.0", "1.1.0"))
+    }
 }

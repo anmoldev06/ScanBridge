@@ -17,6 +17,8 @@ import com.scanbridge.app.network.WebSocketListenerCallback
 import com.scanbridge.app.scanner.BarcodeAnalyzer
 import com.scanbridge.app.scanner.FeedbackManager
 import com.scanbridge.app.scanner.ScannedBarcodeResult
+import com.scanbridge.app.updater.AppUpdater
+import com.scanbridge.app.updater.UpdateStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -41,7 +43,14 @@ data class ScannerUiState(
     val isPairingMode: Boolean = false,
     val isSettingsOpen: Boolean = false,
     val historyScans: List<ScanRecord> = emptyList(),
-    val statusMessage: String = ""
+    val statusMessage: String = "",
+    // Adjustable Viewfinder Properties
+    val viewfinderWidthDp: Float = 260f,
+    val viewfinderHeightDp: Float = 260f,
+    val isCustomViewfinderSize: Boolean = false,
+    // In-App OTA Update State
+    val updateStatus: UpdateStatus = UpdateStatus.Idle,
+    val isUpdateDialogVisible: Boolean = false
 )
 
 class ScannerViewModel(application: Application) : AndroidViewModel(application), WebSocketListenerCallback {
@@ -55,6 +64,8 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
     private val wsClient = ScanBridgeWebSocketClient(this)
     private val discoveryListener = DiscoveryListener(application)
+    val appUpdater = AppUpdater(application)
+
     private var activeCamera: Camera? = null
     var activeAnalyzer: BarcodeAnalyzer? = null
         private set
@@ -64,6 +75,103 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         loadSavedPairing()
         loadHistory()
         startAutoDiscovery()
+        loadSavedViewfinderSize()
+        observeUpdates()
+        checkUpdatesSilently()
+    }
+
+    private fun loadSavedViewfinderSize() {
+        val w = prefs.getFloat("viewfinder_width_dp", 260f)
+        val h = prefs.getFloat("viewfinder_height_dp", 260f)
+        _uiState.update {
+            it.copy(
+                viewfinderWidthDp = w,
+                viewfinderHeightDp = h,
+                isCustomViewfinderSize = (w != 260f || h != 260f)
+            )
+        }
+    }
+
+    fun adjustViewfinderSize(deltaWidthDp: Float, deltaHeightDp: Float) {
+        val currentW = _uiState.value.viewfinderWidthDp
+        val currentH = _uiState.value.viewfinderHeightDp
+        val newW = (currentW + deltaWidthDp).coerceIn(160f, 360f)
+        val newH = (currentH + deltaHeightDp).coerceIn(100f, 400f)
+        _uiState.update {
+            it.copy(
+                viewfinderWidthDp = newW,
+                viewfinderHeightDp = newH,
+                isCustomViewfinderSize = (newW != 260f || newH != 260f)
+            )
+        }
+        prefs.edit().putFloat("viewfinder_width_dp", newW).putFloat("viewfinder_height_dp", newH).apply()
+    }
+
+    fun setViewfinderDimensions(widthDp: Float, heightDp: Float) {
+        val w = widthDp.coerceIn(160f, 360f)
+        val h = heightDp.coerceIn(100f, 400f)
+        _uiState.update {
+            it.copy(
+                viewfinderWidthDp = w,
+                viewfinderHeightDp = h,
+                isCustomViewfinderSize = (w != 260f || h != 260f)
+            )
+        }
+        prefs.edit().putFloat("viewfinder_width_dp", w).putFloat("viewfinder_height_dp", h).apply()
+    }
+
+    fun resetViewfinderSize() {
+        _uiState.update {
+            it.copy(
+                viewfinderWidthDp = 260f,
+                viewfinderHeightDp = 260f,
+                isCustomViewfinderSize = false
+            )
+        }
+        prefs.edit().putFloat("viewfinder_width_dp", 260f).putFloat("viewfinder_height_dp", 260f).apply()
+    }
+
+    private fun observeUpdates() {
+        viewModelScope.launch {
+            appUpdater.status.collect { status ->
+                val showPopup = status is UpdateStatus.UpdateAvailable ||
+                                status is UpdateStatus.Downloading ||
+                                status is UpdateStatus.ReadyToInstall ||
+                                (status is UpdateStatus.UpToDate && _uiState.value.isSettingsOpen) ||
+                                (status is UpdateStatus.Error && _uiState.value.isSettingsOpen)
+
+                _uiState.update {
+                    it.copy(
+                        updateStatus = status,
+                        isUpdateDialogVisible = if (showPopup) true else it.isUpdateDialogVisible
+                    )
+                }
+            }
+        }
+    }
+
+    private fun checkUpdatesSilently() {
+        viewModelScope.launch {
+            appUpdater.checkForUpdates("1.0.0", isManualCheck = false)
+        }
+    }
+
+    fun checkUpdatesManual() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUpdateDialogVisible = true) }
+            appUpdater.checkForUpdates("1.0.0", isManualCheck = true)
+        }
+    }
+
+    fun startUpdateDownload(url: String) {
+        viewModelScope.launch {
+            appUpdater.downloadAndInstall(url)
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        appUpdater.dismissUpdate()
+        _uiState.update { it.copy(isUpdateDialogVisible = false) }
     }
 
     fun registerAnalyzer(analyzer: BarcodeAnalyzer) {
@@ -158,42 +266,53 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
     fun setCamera(camera: Camera) {
         activeCamera = camera
-        updateTorchState(_uiState.value.isTorchOn)
-        try {
-            camera.cameraControl.setZoomRatio(_uiState.value.zoomRatio)
-        } catch (e: Exception) { }
+        camera.cameraControl.setZoomRatio(_uiState.value.zoomRatio)
     }
 
-    fun setManualZoom(ratio: Float) {
-        autoZoomJob?.cancel()
-        _uiState.update { it.copy(isAutoZoomEnabled = false) }
+    fun setZoom(ratio: Float) {
+        _uiState.update { it.copy(zoomRatio = ratio) }
         applyZoomRatio(ratio)
     }
 
+    fun setManualZoom(ratio: Float) {
+        if (_uiState.value.isAutoZoomEnabled) {
+            _uiState.update { it.copy(isAutoZoomEnabled = false) }
+        }
+        setZoom(ratio)
+    }
+
+    fun switchCamera() {
+        val current = _uiState.value.settings.isBackCamera
+        _uiState.update { it.copy(settings = it.settings.copy(isBackCamera = !current)) }
+    }
+
     fun toggleAutoZoom() {
-        val newAuto = !_uiState.value.isAutoZoomEnabled
-        _uiState.update { it.copy(isAutoZoomEnabled = newAuto) }
-        if (newAuto) {
-            applyZoomRatio(1.0f)
-        }
+        val newState = !_uiState.value.isAutoZoomEnabled
+        _uiState.update { it.copy(isAutoZoomEnabled = newState) }
+        prefs.edit().putBoolean("auto_zoom", newState).apply()
     }
 
-    fun applyZoomRatio(ratio: Float) {
-        _uiState.update { it.copy(zoomRatio = ratio) }
+    private fun applyZoomRatio(ratio: Float) {
+        val cam = activeCamera ?: return
         try {
-            activeCamera?.cameraControl?.setZoomRatio(ratio)
-        } catch (e: Exception) { }
+            val zoomState = cam.cameraInfo.zoomState.value
+            val minZoom = zoomState?.minZoomRatio ?: 1.0f
+            val maxZoom = zoomState?.maxZoomRatio ?: 5.0f
+            val clamped = ratio.coerceIn(minZoom, maxZoom)
+            cam.cameraControl.setZoomRatio(clamped)
+            _uiState.update { it.copy(zoomRatio = clamped) }
+        } catch (e: Exception) {
+            // Ignore zoom error
+        }
     }
 
-    private fun loadSavedPairing() {
-        val savedJson = prefs.getString("saved_pairing", null)
-        if (!savedJson.isNullOrEmpty()) {
-            val pairing = PairingPayload.fromJson(savedJson)
-            if (pairing != null) {
-                _uiState.update { it.copy(pairedPc = pairing) }
-                wsClient.connect(pairing)
-            }
-        }
+    fun setPairingMode(active: Boolean) {
+        _uiState.update { it.copy(isPairingMode = active) }
+        syncAnalyzerScanningState()
+    }
+
+    fun openPairingMode(active: Boolean) {
+        setPairingMode(active)
     }
 
     fun pairWithQrJson(jsonStr: String): Boolean {
@@ -280,35 +399,31 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     private fun updateTorchState(on: Boolean) {
         try {
             activeCamera?.cameraControl?.enableTorch(on)
-        } catch (e: Exception) { }
+        } catch (e: Exception) {
+            // Ignore torch exception
+        }
     }
 
     fun toggleBeep() {
-        _uiState.update {
-            it.copy(settings = it.settings.copy(beepEnabled = !it.settings.beepEnabled))
-        }
+        val current = _uiState.value.settings.beepEnabled
+        _uiState.update { it.copy(settings = it.settings.copy(beepEnabled = !current)) }
     }
 
     fun toggleVibration() {
-        _uiState.update {
-            it.copy(settings = it.settings.copy(vibrationEnabled = !it.settings.vibrationEnabled))
-        }
+        val current = _uiState.value.settings.vibrationEnabled
+        _uiState.update { it.copy(settings = it.settings.copy(vibrationEnabled = !current)) }
     }
 
-    fun switchCamera() {
-        _uiState.update {
-            it.copy(settings = it.settings.copy(isBackCamera = !it.settings.isBackCamera))
-        }
-    }
-
-    fun openPairingMode(open: Boolean) {
-        _uiState.update { it.copy(isPairingMode = open) }
-        syncAnalyzerScanningState()
+    fun toggleHistory(open: Boolean? = null) {
+        _uiState.update { it.copy(isHistoryOpen = open ?: !it.isHistoryOpen) }
     }
 
     fun openHistory(open: Boolean) {
         _uiState.update { it.copy(isHistoryOpen = open) }
-        if (open) loadHistory()
+    }
+
+    fun toggleSettings(open: Boolean? = null) {
+        _uiState.update { it.copy(isSettingsOpen = open ?: !it.isSettingsOpen) }
     }
 
     fun openSettings(open: Boolean) {
@@ -316,7 +431,16 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun reconnect() {
-        val pairing = _uiState.value.discoveredPc ?: _uiState.value.pairedPc
+        val pairing = _uiState.value.pairedPc ?: _uiState.value.discoveredPc
+        if (pairing != null) {
+            wsClient.connect(pairing)
+        }
+    }
+
+    private fun loadSavedPairing() {
+        val json = prefs.getString("saved_pairing", null) ?: return
+        val pairing = PairingPayload.fromJson(json)
+        _uiState.update { it.copy(pairedPc = pairing) }
         if (pairing != null) {
             wsClient.connect(pairing)
         }

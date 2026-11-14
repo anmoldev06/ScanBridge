@@ -58,15 +58,22 @@ ScanBridge/
 
 ## 3. Core Android Subsystems
 
-### A. Strict Screen-Space Viewfinder Bounding
+### A. Strict Screen-Space Viewfinder Bounding & Dynamic Sizing
 - Barcode candidates returned by ML Kit are mapped from camera image space into **physical screen pixels** using `PreviewView.ScaleType.FILL_CENTER` aspect ratio scaling:
   ```kotlin
   val scale = max(screenWidth / imgW, screenHeight / imgH)
   val barcodeScreenX = box.centerX() * scale + ((screenWidth - imgW * scale) / 2f)
   val barcodeScreenY = box.centerY() * scale + ((screenHeight - imgH * scale) / 2f)
   ```
-- Any barcode whose center falls outside the visible 260dp square (`boxLeft..boxRight`, `boxTop..boxBottom`) is **completely discarded**.
-- If multiple barcodes are inside the square, the analyzer selects the candidate closest to the exact crosshair center: `(dx^2 + dy^2)`.
+- Any barcode whose center falls outside the visible viewfinder boundary (`boxLeft..boxRight`, `boxTop..boxBottom`) is **completely discarded**.
+- If multiple barcodes are inside the boundary, the analyzer selects the candidate closest to the exact crosshair center: `(dx^2 + dy^2)`.
+- Viewfinder geometry is freely adjustable via bottom-right drag handle, with quick presets for 1D wide barcodes (320 × 130 dp) and square QR codes (260 × 260 dp), accompanied by an instant 1-tap "Reset" button.
+
+### B. In-App Self-Updating / OTA Updates (`AppUpdater.kt`)
+- Direct APK updates via GitHub Releases API (`anmoldev06/ScanBridge/releases/latest`).
+- Detects newer semantic versions (`isNewerVersion`) and prompts user with an update modal and release changelog.
+- In-app progress-tracked download into internal cache.
+- Dispatches Android package installer intent via `FileProvider` (`REQUEST_INSTALL_PACKAGES`) for seamless on-device upgrading without PC.
 
 ### B. SoundPool Beep Engine (`FeedbackManager.kt`)
 - Generates a standalone 85ms 2800 Hz sine-wave RIFF/WAV buffer with 5ms attack/decay ramps.
