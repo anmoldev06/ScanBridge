@@ -251,9 +251,26 @@
                                 <TextBlock Text="Port &amp; Discovery:" Foreground="{StaticResource ClaudeMuted}" FontSize="12"/>
                                 <TextBlock x:Name="TxtPort" Text="8765 (UDP Beacon Active)" FontWeight="SemiBold" Foreground="{StaticResource ClaudeInk}" HorizontalAlignment="Right" FontSize="12"/>
                             </Grid>
-                            <Grid Margin="0,4,0,0">
+                            <Grid Margin="0,4">
                                 <TextBlock Text="Injection Mode:" Foreground="{StaticResource ClaudeMuted}" FontSize="12"/>
-                                <TextBlock x:Name="TxtCurrentModeLabel" Text="Auto Paste + Enter" FontWeight="Bold" Foreground="{StaticResource ClaudeSuccess}" HorizontalAlignment="Right" FontSize="12"/>
+                                <TextBlock x:Name="TxtCurrentModeLabel" Text="Direct Typing + Enter" FontWeight="Bold" Foreground="{StaticResource ClaudeSuccess}" HorizontalAlignment="Right" FontSize="12"/>
+                            </Grid>
+                            <Grid Margin="0,4,0,0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="PC Display Name (Shown on Phone):" Foreground="{StaticResource ClaudeMuted}" FontSize="12"/>
+                                <Grid Grid.Row="1" Margin="0,3,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="TxtCustomPcName" Height="28" VerticalContentAlignment="Center" Padding="6,2" FontSize="12"
+                                             BorderBrush="{StaticResource ClaudeHairline}" Background="White"/>
+                                    <Button x:Name="BtnSavePcName" Click="BtnSavePcName_Click" Content="Save" Style="{StaticResource SecondaryButton}" 
+                                            Grid.Column="1" Margin="6,0,0,0" Padding="10,2" Height="28"/>
+                                </Grid>
                             </Grid>
                         </StackPanel>
                     </Border>

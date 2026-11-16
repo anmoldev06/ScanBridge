@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private DesktopUpdateInfo? _availableUpdate;
     private InputSuffixOption _currentSuffix = InputSuffixOption.Enter;
     private InputInjectionMode _currentMode = InputInjectionMode.DirectTyping;
+    private string _customDeviceName = string.Empty;
     private int _totalScans = 0;
     private int _totalInjections = 0;
     private Forms.NotifyIcon? _notifyIcon;
@@ -97,6 +98,11 @@ public partial class MainWindow : Window
                         RadioModeTyping.IsChecked = false;
                     }
 
+                    _customDeviceName = settings.CustomDeviceName ?? string.Empty;
+                    if (TxtCustomPcName != null)
+                        TxtCustomPcName.Text = string.IsNullOrWhiteSpace(_customDeviceName) ? Environment.MachineName : _customDeviceName;
+                    _barcodeServer.ServerName = string.IsNullOrWhiteSpace(_customDeviceName) ? Environment.MachineName : _customDeviceName;
+
                     UpdateModeLabel();
                     return;
                 }
@@ -111,6 +117,10 @@ public partial class MainWindow : Window
         RadioModePaste.IsChecked = false;
         _currentMode = InputInjectionMode.DirectTyping;
         RadioSuffixEnter.IsChecked = true;
+        _customDeviceName = string.Empty;
+        if (TxtCustomPcName != null)
+            TxtCustomPcName.Text = Environment.MachineName;
+        _barcodeServer.ServerName = Environment.MachineName;
         UpdateModeLabel();
     }
 
@@ -126,7 +136,8 @@ public partial class MainWindow : Window
                 MinimizeToTray = _runInBackground,
                 Suffix = _currentSuffix,
                 InjectionMode = _currentMode,
-                SettleDelayMs = 125
+                SettleDelayMs = 125,
+                CustomDeviceName = _customDeviceName
             };
             File.WriteAllText(_settingsFilePath, JsonSerializer.Serialize(settings));
         }
@@ -256,7 +267,8 @@ public partial class MainWindow : Window
     {
         try
         {
-            var payload = _pairingService.CreatePairingPayload(8765);
+            string effectiveName = string.IsNullOrWhiteSpace(_customDeviceName) ? Environment.MachineName : _customDeviceName.Trim();
+            var payload = _pairingService.CreatePairingPayload(8765, effectiveName);
             TxtLocalIp.Text = payload.Ip;
             TxtPort.Text = payload.Port.ToString();
 
@@ -280,13 +292,31 @@ public partial class MainWindow : Window
         }
     }
 
+    private void BtnSavePcName_Click(object sender, RoutedEventArgs e)
+    {
+        if (TxtCustomPcName == null) return;
+        string newName = TxtCustomPcName.Text.Trim();
+        if (string.IsNullOrWhiteSpace(newName))
+        {
+            newName = Environment.MachineName;
+            TxtCustomPcName.Text = newName;
+        }
+
+        _customDeviceName = newName;
+        _barcodeServer.ServerName = newName;
+        SaveSettings();
+        RefreshPairingInfo();
+        AddLog($"PC Display Name updated to: '{newName}' (Beacon & QR updated)");
+    }
+
     private async Task StartServerAsync()
     {
         try
         {
             string token = _pairingService.GetOrCreateToken();
             await _barcodeServer.StartAsync(8765, token);
-            var payload = _pairingService.CreatePairingPayload(8765);
+            string effectiveName = string.IsNullOrWhiteSpace(_customDeviceName) ? Environment.MachineName : _customDeviceName.Trim();
+            var payload = _pairingService.CreatePairingPayload(8765, effectiveName);
             _discoveryBeacon.Start(payload);
         }
         catch (Exception ex)

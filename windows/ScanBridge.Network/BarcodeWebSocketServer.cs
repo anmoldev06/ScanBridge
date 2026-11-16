@@ -25,6 +25,7 @@ public class BarcodeWebSocketServer : IBarcodeServer
     public ServerState State { get; private set; } = ServerState.Stopped;
     public int Port { get; private set; } = 8765;
     public string? ConnectedDevice => _connectedDeviceName;
+    public string ServerName { get; set; } = Environment.MachineName;
 
     public event EventHandler<BarcodeReceivedEventArgs>? BarcodeReceived;
     public event EventHandler<DeviceStatusEventArgs>? DeviceStatusChanged;
@@ -196,7 +197,7 @@ public class BarcodeWebSocketServer : IBarcodeServer
 
                             var pairSuccess = new PairSuccessMessage
                             {
-                                ServerName = Environment.MachineName
+                                ServerName = ServerName
                             };
                             await SendMessageAsync(webSocket, pairSuccess, ct).ConfigureAwait(false);
                         }

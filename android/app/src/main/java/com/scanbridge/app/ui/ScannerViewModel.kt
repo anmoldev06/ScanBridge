@@ -50,7 +50,10 @@ data class ScannerUiState(
     val isCustomViewfinderSize: Boolean = false,
     // In-App OTA Update State
     val updateStatus: UpdateStatus = UpdateStatus.Idle,
-    val isUpdateDialogVisible: Boolean = false
+    val isUpdateDialogVisible: Boolean = false,
+    // Custom Device Name
+    val customDeviceName: String = "",
+    val defaultDeviceName: String = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
 )
 
 class ScannerViewModel(application: Application) : AndroidViewModel(application), WebSocketListenerCallback {
@@ -62,7 +65,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     private val _uiState = MutableStateFlow(ScannerUiState())
     val uiState = _uiState.asStateFlow()
 
-    private val wsClient = ScanBridgeWebSocketClient(this)
+    private val wsClient = ScanBridgeWebSocketClient(this) { _uiState.value.customDeviceName }
     private val discoveryListener = DiscoveryListener(application)
     val appUpdater = AppUpdater(application)
 
@@ -76,8 +79,24 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         loadHistory()
         startAutoDiscovery()
         loadSavedViewfinderSize()
+        loadSavedDeviceName()
         observeUpdates()
         checkUpdatesSilently()
+    }
+
+    private fun loadSavedDeviceName() {
+        val saved = prefs.getString("custom_device_name", "") ?: ""
+        _uiState.update { it.copy(customDeviceName = saved) }
+    }
+
+    fun setCustomDeviceName(name: String) {
+        val trimmed = name.trim()
+        prefs.edit().putString("custom_device_name", trimmed).apply()
+        _uiState.update { it.copy(customDeviceName = trimmed) }
+        // Reconnect if currently connected to transmit updated device name to PC
+        if (wsClient.isConnected) {
+            _uiState.value.pairedPc?.let { wsClient.connect(it) }
+        }
     }
 
     private fun loadSavedViewfinderSize() {

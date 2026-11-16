@@ -110,7 +110,7 @@ public class PairingService : IPairingService
         return "127.0.0.1";
     }
 
-    public PairingPayload CreatePairingPayload(int port)
+    public PairingPayload CreatePairingPayload(int port, string? customName = null)
     {
         return new PairingPayload
         {
@@ -118,7 +118,7 @@ public class PairingService : IPairingService
             Ip = GetLocalIpAddress(),
             Port = port,
             Token = GetOrCreateToken(),
-            Name = Environment.MachineName
+            Name = string.IsNullOrWhiteSpace(customName) ? Environment.MachineName : customName.Trim()
         };
     }
 

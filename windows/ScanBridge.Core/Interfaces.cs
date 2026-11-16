@@ -19,6 +19,7 @@ public class AppSettings
     public bool StartWithWindows { get; set; } = false;
     public bool AutoCheckUpdates { get; set; } = true;
     public string PairingToken { get; set; } = string.Empty;
+    public string CustomDeviceName { get; set; } = string.Empty;
 }
 
 public interface IKeyboardInjector
@@ -59,6 +60,7 @@ public interface IBarcodeServer : IAsyncDisposable
     ServerState State { get; }
     int Port { get; }
     string? ConnectedDevice { get; }
+    string ServerName { get; set; }
     event EventHandler<BarcodeReceivedEventArgs>? BarcodeReceived;
     event EventHandler<DeviceStatusEventArgs>? DeviceStatusChanged;
     event EventHandler<ServerState>? StateChanged;
@@ -73,6 +75,6 @@ public interface IPairingService
 {
     string GetOrCreateToken();
     string GetLocalIpAddress();
-    PairingPayload CreatePairingPayload(int port);
+    PairingPayload CreatePairingPayload(int port, string? customName = null);
     byte[] GenerateQrCodePng(PairingPayload payload, int pixelsPerModule = 8);
 }

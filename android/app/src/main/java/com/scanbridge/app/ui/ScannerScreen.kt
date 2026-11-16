@@ -19,6 +19,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -817,6 +819,7 @@ fun ScannerScreen(
                 onToggleVibration = { viewModel.toggleVibration() },
                 onToggleAutoZoom = { viewModel.toggleAutoZoom() },
                 onResetViewfinder = { viewModel.resetViewfinderSize() },
+                onUpdateDeviceName = { viewModel.setCustomDeviceName(it) },
                 onCheckUpdates = { viewModel.checkUpdatesManual() },
                 onReconnect = { viewModel.reconnect() },
                 onClearPairing = { viewModel.clearSavedPairing() }
@@ -1002,10 +1005,13 @@ fun SettingsDialog(
     onToggleVibration: () -> Unit,
     onToggleAutoZoom: () -> Unit,
     onResetViewfinder: () -> Unit,
+    onUpdateDeviceName: (String) -> Unit,
     onCheckUpdates: () -> Unit,
     onReconnect: () -> Unit,
     onClearPairing: () -> Unit
 ) {
+    var deviceNameInput by remember(uiState.customDeviceName) { mutableStateOf(uiState.customDeviceName) }
+
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = ClaudeCanvas,
@@ -1018,7 +1024,10 @@ fun SettingsDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
                 // Auto Zoom on Distance
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1106,6 +1115,34 @@ fun SettingsDialog(
                             Text("Reset", color = ClaudeCoral, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
+                }
+
+                HorizontalDivider(color = ClaudeHairline)
+
+                // Scanner Device Name Setting
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text("Scanner Device Name", color = ClaudeInk, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text("Name displayed on Windows PC when connected", color = ClaudeMuted, fontSize = 11.sp)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = deviceNameInput,
+                        onValueChange = {
+                            deviceNameInput = it
+                            onUpdateDeviceName(it)
+                        },
+                        placeholder = {
+                            Text(uiState.defaultDeviceName, color = ClaudeMuted.copy(alpha = 0.6f), fontSize = 12.sp)
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(8.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ClaudeCoral,
+                            unfocusedBorderColor = ClaudeHairline,
+                            focusedTextColor = ClaudeInk,
+                            unfocusedTextColor = ClaudeInk
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
 
                 HorizontalDivider(color = ClaudeHairline)

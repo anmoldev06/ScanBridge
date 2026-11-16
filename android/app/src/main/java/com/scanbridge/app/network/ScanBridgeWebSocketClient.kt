@@ -19,7 +19,8 @@ interface WebSocketListenerCallback {
 }
 
 class ScanBridgeWebSocketClient(
-    private val callback: WebSocketListenerCallback
+    private val callback: WebSocketListenerCallback,
+    private val deviceNameProvider: () -> String = { "${Build.MANUFACTURER} ${Build.MODEL}".trim() }
 ) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
@@ -98,7 +99,8 @@ class ScanBridgeWebSocketClient(
     }
 
     private fun sendPairHandshake(ws: WebSocket, token: String) {
-        val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+        val customName = try { deviceNameProvider() } catch (e: Exception) { "" }
+        val deviceName = if (customName.isNotBlank()) customName.trim() else "${Build.MANUFACTURER} ${Build.MODEL}".trim()
         val pairJson = JSONObject().apply {
             put("type", "pair")
             put("protocolVersion", 1)

@@ -31,6 +31,15 @@ public class PairingServiceTests
     }
 
     [Fact]
+    public void CreatePairingPayload_WithCustomName_UsesCustomName()
+    {
+        var service = new PairingService();
+        var payload = service.CreatePairingPayload(8765, "Warehouse-Terminal-1");
+
+        Assert.Equal("Warehouse-Terminal-1", payload.Name);
+    }
+
+    [Fact]
     public void GenerateQrCodePng_ProducesValidPngBytes()
     {
         var service = new PairingService();

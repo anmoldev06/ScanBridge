@@ -40,6 +40,17 @@
      - **Default to Direct Keystrokes (Hardware Gun Style):** Sets `DirectTyping` as the recommended default mode (`KEYEVENTF_UNICODE` typing with 100ms settle delay and 40ms `VK_RETURN` keydown hold), accurately replicating physical USB barcode scanner guns without clipboard interference.
      - Synchronized both `dist/windows/ScanBridge.App.exe` and `C:\ScanBridge.exe`.
 
+5. **Custom Device Name Configuration (Windows PC & Android Phone):**
+   - **Windows PC Custom Display Name:**
+     - Added "PC Display Name" input field in the Connection Details card on the Windows dashboard.
+     - Persists custom name in `%LOCALAPPDATA%\ScanBridge\settings.json` (defaults to `Environment.MachineName`).
+     - Updates UDP Auto-Discovery Beacon broadcasts, QR code pairing payload, and WebSocket `pair_success` payload dynamically when saved.
+   - **Android Phone Custom Scanner Name:**
+     - Added "Scanner Device Name" input field inside the Settings Dialog on the Android app.
+     - Persists in `SharedPreferences` (defaults to `Build.MANUFACTURER + " " + Build.MODEL`).
+     - Transmits custom scanner name in WebSocket `pair` handshake so the Windows receiver immediately displays the custom name (e.g., "Warehouse Scanner 1").
+     - Reconnects automatically to push updated names in real-time.
+
 ## 2. Previous Enhancements (v1.6.0)
 
 1. **In-App Self-Updating / OTA (Over-The-Air) Updates:**
