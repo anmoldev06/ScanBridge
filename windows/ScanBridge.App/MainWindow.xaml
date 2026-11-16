@@ -264,14 +264,14 @@
                             <TextBlock Text="Input Method" FontFamily="Georgia, serif" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource ClaudeInk}" Margin="0,0,0,4"/>
                             <TextBlock Text="Choose how barcodes/QRs are injected into cursor:" FontSize="12" Foreground="{StaticResource ClaudeMuted}" Margin="0,0,0,10"/>
 
-                            <RadioButton x:Name="RadioModePaste" Content="Auto-Paste (Ctrl + V) [Fastest &amp; Default]" IsChecked="True"
+                            <RadioButton x:Name="RadioModeTyping" Content="Direct Keystrokes (Type) [Hardware Gun - Default]" IsChecked="True"
                                          Foreground="{StaticResource ClaudeInk}" Margin="0,4" Checked="RadioMode_Checked"/>
-                            <TextBlock Text="Copies to clipboard and pastes at cursor (125ms settle delay for Excel/Sheets)."
+                            <TextBlock Text="Simulates physical USB scanner gun typing character-by-character into spreadsheets &amp; forms."
                                        FontSize="11" Foreground="{StaticResource ClaudeMuted}" Margin="20,0,0,6" TextWrapping="Wrap"/>
 
-                            <RadioButton x:Name="RadioModeTyping" Content="Direct Keystrokes (Type) [Universal]"
+                            <RadioButton x:Name="RadioModePaste" Content="Auto-Paste (Ctrl + V) [Clipboard Paste]"
                                          Foreground="{StaticResource ClaudeInk}" Margin="0,4" Checked="RadioMode_Checked"/>
-                            <TextBlock Text="Simulates physical USB scanner gun typing character-by-character."
+                            <TextBlock Text="Copies to clipboard and pastes at cursor (with settle delay)."
                                        FontSize="11" Foreground="{StaticResource ClaudeMuted}" Margin="20,0,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>

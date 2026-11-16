@@ -21,7 +21,7 @@ public partial class MainWindow : Window
 
     private DesktopUpdateInfo? _availableUpdate;
     private InputSuffixOption _currentSuffix = InputSuffixOption.Enter;
-    private InputInjectionMode _currentMode = InputInjectionMode.AutoPaste;
+    private InputInjectionMode _currentMode = InputInjectionMode.DirectTyping;
     private int _totalScans = 0;
     private int _totalInjections = 0;
     private Forms.NotifyIcon? _notifyIcon;
@@ -107,7 +107,9 @@ public partial class MainWindow : Window
         // Default: Run in background is disabled (so closing [X] completely closes the app)
         _runInBackground = false;
         ChkRunInBackground.IsChecked = false;
-        RadioModePaste.IsChecked = true;
+        RadioModeTyping.IsChecked = true;
+        RadioModePaste.IsChecked = false;
+        _currentMode = InputInjectionMode.DirectTyping;
         RadioSuffixEnter.IsChecked = true;
         UpdateModeLabel();
     }

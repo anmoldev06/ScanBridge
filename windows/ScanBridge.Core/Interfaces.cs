@@ -12,7 +12,7 @@ public class AppSettings
 {
     public int Port { get; set; } = 8765;
     public InputSuffixOption Suffix { get; set; } = InputSuffixOption.Enter;
-    public InputInjectionMode InjectionMode { get; set; } = InputInjectionMode.AutoPaste;
+    public InputInjectionMode InjectionMode { get; set; } = InputInjectionMode.DirectTyping;
     public int SettleDelayMs { get; set; } = 120;
     public bool AutoStart { get; set; } = false;
     public bool MinimizeToTray { get; set; } = true;

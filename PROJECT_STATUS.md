@@ -25,12 +25,20 @@
    - Notification pill badge in the top bar: `⚡ Update Available`.
 
 3. **Windows Startup Window Display & Null Safety Guard Fix:**
-   - **Root Cause:** When WPF parsed `MainWindow.xaml`, `RadioModePaste` with `IsChecked="True"` triggered `RadioMode_Checked` and `AddLog` before `ListLogs` or other UI elements were instantiated, throwing a `NullReferenceException` inside `InitializeComponent()`. Because `DispatcherUnhandledException` set `args.Handled = true`, WPF swallowed the exception and suppressed showing the window, leaving `ScanBridge.App.exe` running as an invisible background zombie process.
+   - Added strict null guards in `MainWindow.xaml.cs` (`RadioMode_Checked`, `RadioSuffix_Checked`, `ChkRunInBackground_Changed`, `AddLog`, `UpdateModeLabel`).
+   - Disambiguated `MessageBox` to `System.Windows.MessageBox.Show` in `App.xaml.cs`.
+   - Redesigned "Connected Device" card layout into a two-line block to permanently prevent device name and IP strings from overlapping the section label.
+
+4. **Spreadsheet Enter Key & Alt Key Focus Stealing Fix (Excel, Google Sheets, LibreOffice Calc):**
+   - **Root Cause of "Enter works in Notepad but NOT in Spreadsheets":**
+     - In `InjectSuffix`, the code was previously sending a synthetic `KEYEVENTF_KEYUP` for `VK_MENU` (Alt).
+     - In Windows, tapping/releasing the Alt key fires `WM_SYSCOMMAND` (`SC_KEYMENU`), which **activates the Ribbon menu in Microsoft Excel and the top menu in Google Sheets / Calc**, immediately stealing keyboard focus away from the active cell editor!
+     - When `VK_RETURN` was fired 15ms later, the cell was no longer focused — the Enter key was consumed by the Menu bar instead of the spreadsheet cell! In simple editors like Notepad, bare Alt keyup had no effect, which is why Enter worked everywhere else except spreadsheets.
    - **Fix Implemented:**
-     - Added strict null guards in `MainWindow.xaml.cs` (`RadioMode_Checked`, `RadioSuffix_Checked`, `ChkRunInBackground_Changed`, `AddLog`, `UpdateModeLabel`).
-     - Disambiguated `MessageBox` to `System.Windows.MessageBox.Show` in `App.xaml.cs`.
-     - Set `args.Handled = false` so genuine unhandled startup exceptions display an error dialog instead of silent failure.
-     - Redesigned "Connected Device" card layout in `MainWindow.xaml` into a two-line block to permanently prevent device name and IP strings from overlapping the section label.
+     - **Eliminated `VK_MENU` and `VK_SHIFT` releases:** Alt is never touched during key injection.
+     - **Conditional Control Release:** Only releases `VK_CONTROL` if `GetKeyState(VK_CONTROL) < 0`.
+     - **Default to Direct Keystrokes (Hardware Gun Style):** Sets `DirectTyping` as the recommended default mode (`KEYEVENTF_UNICODE` typing with 100ms settle delay and 40ms `VK_RETURN` keydown hold), accurately replicating physical USB barcode scanner guns without clipboard interference.
+     - Synchronized both `dist/windows/ScanBridge.App.exe` and `C:\ScanBridge.exe`.
 
 ## 2. Previous Enhancements (v1.6.0)
 

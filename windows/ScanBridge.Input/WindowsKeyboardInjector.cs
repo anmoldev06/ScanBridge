@@ -81,6 +81,9 @@ public class WindowsKeyboardInjector : IKeyboardInjector
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint nInputs, [In, MarshalAs(UnmanagedType.LPArray)] INPUT[] pInputs, int cbSize);
 
+    [DllImport("user32.dll")]
+    private static extern short GetKeyState(int nVirtKey);
+
     public static int InputStructSize => Marshal.SizeOf<INPUT>();
 
     public int LastWin32Error { get; private set; }
@@ -147,7 +150,7 @@ public class WindowsKeyboardInjector : IKeyboardInjector
         // Allow target spreadsheet/field time to ingest the typed characters before sending Enter/Tab
         if (suffix != InputSuffixOption.None)
         {
-            Thread.Sleep(80);
+            Thread.Sleep(100);
             InjectSuffix(suffix);
         }
 
@@ -177,7 +180,7 @@ public class WindowsKeyboardInjector : IKeyboardInjector
             return false;
 
         // 2. Critical for Excel, Google Sheets, and Chromium:
-        // Give the active cell / DOM 120ms to commit the pasted clipboard content
+        // Give the active cell / DOM settleDelayMs to commit the pasted clipboard content
         // BEFORE sending the Enter key.
         if (suffix != InputSuffixOption.None)
         {
@@ -207,25 +210,31 @@ public class WindowsKeyboardInjector : IKeyboardInjector
                 return true;
         }
 
-        // Step 1: Explicitly release Ctrl, Shift, and Alt in the Windows input message queue.
-        // This guarantees that Enter is processed as pure Enter (and NEVER misidentified as Ctrl+Enter,
-        // which in Excel/Google Sheets commits the cell while leaving the selection on the same row).
-        var releaseMods = new INPUT[]
+        // Step 1: Only release Ctrl if Control is logically held down in the input queue.
+        // CRITICAL BUG FIX FOR EXCEL & GOOGLE SHEETS:
+        // NEVER send KEYEVENTF_KEYUP for VK_MENU (Alt) or VK_SHIFT!
+        // In Microsoft Excel, LibreOffice Calc, and Google Sheets (Chrome/Edge),
+        // simulating an Alt key release causes Windows to fire WM_SYSCOMMAND (SC_KEYMENU),
+        // which instantly shifts focus from the active spreadsheet cell to the Ribbon / Menu bar.
+        // When the cell loses focus, the subsequent Enter keystroke is consumed by the Menu bar
+        // instead of committing the cell and jumping to the next row!
+        if ((GetKeyState(VK_CONTROL) & 0x8000) != 0 || (GetKeyState(VK_LCONTROL) & 0x8000) != 0)
         {
-            CreateKeyInput(VK_CONTROL, SCAN_CONTROL, KEYEVENTF_KEYUP),
-            CreateKeyInput(VK_LCONTROL, SCAN_CONTROL, KEYEVENTF_KEYUP),
-            CreateKeyInput(VK_SHIFT, SCAN_SHIFT, KEYEVENTF_KEYUP),
-            CreateKeyInput(VK_MENU, SCAN_ALT, KEYEVENTF_KEYUP)
-        };
-        SendInput((uint)releaseMods.Length, releaseMods, Marshal.SizeOf<INPUT>());
-        Thread.Sleep(15);
+            var releaseCtrl = new INPUT[]
+            {
+                CreateKeyInput(VK_CONTROL, SCAN_CONTROL, KEYEVENTF_KEYUP),
+                CreateKeyInput(VK_LCONTROL, SCAN_CONTROL, KEYEVENTF_KEYUP)
+            };
+            SendInput((uint)releaseCtrl.Length, releaseCtrl, Marshal.SizeOf<INPUT>());
+            Thread.Sleep(10);
+        }
 
         // Step 2: Key Down (Virtual Key + Hardware Scan Code)
         var down = new INPUT[1] { CreateKeyInput(vk, scanCode, 0) };
         uint sentDown = SendInput(1, down, Marshal.SizeOf<INPUT>());
 
-        // 35ms key-hold duration so spreadsheet UI threads reliably register the key down cycle
-        Thread.Sleep(35);
+        // 40ms key-hold duration so spreadsheet UI threads reliably register the key down cycle
+        Thread.Sleep(40);
 
         // Step 3: Key Up
         var up = new INPUT[1] { CreateKeyInput(vk, scanCode, KEYEVENTF_KEYUP) };
