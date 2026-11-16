@@ -62,6 +62,7 @@ public partial class MainWindow : Window
 
     private void UpdateModeLabel()
     {
+        if (TxtCurrentModeLabel == null) return;
         string modeStr = _currentMode == InputInjectionMode.DirectTyping ? "Direct Typing" : "Auto Paste (Ctrl+V)";
         string suffixStr = _currentSuffix == InputSuffixOption.Enter ? "+ Enter" : (_currentSuffix == InputSuffixOption.Tab ? "+ Tab" : "(No Suffix)");
         TxtCurrentModeLabel.Text = $"{modeStr} {suffixStr}";
@@ -132,7 +133,9 @@ public partial class MainWindow : Window
 
     private void RadioMode_Checked(object sender, RoutedEventArgs e)
     {
-        if (RadioModeTyping?.IsChecked == true)
+        if (RadioModeTyping == null || RadioModePaste == null) return;
+
+        if (RadioModeTyping.IsChecked == true)
             _currentMode = InputInjectionMode.DirectTyping;
         else
             _currentMode = InputInjectionMode.AutoPaste;
@@ -144,6 +147,7 @@ public partial class MainWindow : Window
 
     private void ChkRunInBackground_Changed(object sender, RoutedEventArgs e)
     {
+        if (ChkRunInBackground == null) return;
         _runInBackground = ChkRunInBackground.IsChecked == true;
         SaveSettings();
         AddLog($"Run in background: {(_runInBackground ? "Enabled (Minimizes to tray on close)" : "Disabled (Exits completely on close)")}");
@@ -410,6 +414,8 @@ public partial class MainWindow : Window
 
     private void AddLog(string msg)
     {
+        if (ListLogs == null) return;
+
         if (Dispatcher.CheckAccess())
         {
             ListLogs.Items.Insert(0, msg);
@@ -422,6 +428,7 @@ public partial class MainWindow : Window
         {
             Dispatcher.BeginInvoke(() =>
             {
+                if (ListLogs == null) return;
                 ListLogs.Items.Insert(0, msg);
                 while (ListLogs.Items.Count > 150)
                 {
@@ -455,6 +462,8 @@ public partial class MainWindow : Window
 
     private void RadioSuffix_Checked(object sender, RoutedEventArgs e)
     {
+        if (RadioSuffixEnter == null || RadioSuffixTab == null || RadioSuffixNone == null) return;
+
         if (RadioSuffixEnter.IsChecked == true)
             _currentSuffix = InputSuffixOption.Enter;
         else if (RadioSuffixTab.IsChecked == true)

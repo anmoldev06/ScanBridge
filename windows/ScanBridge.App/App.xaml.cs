@@ -56,9 +56,10 @@ public partial class App : System.Windows.Application
             try
             {
                 File.WriteAllText("crash.log", args.Exception.ToString());
+                System.Windows.MessageBox.Show($"ScanBridge Startup Error:\n\n{args.Exception.Message}\n\n{args.Exception.StackTrace}", "ScanBridge Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             catch { }
-            args.Handled = true;
+            args.Handled = false;
         };
 
         base.OnStartup(e);
