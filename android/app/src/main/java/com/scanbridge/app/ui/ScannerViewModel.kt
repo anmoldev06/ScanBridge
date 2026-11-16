@@ -169,16 +169,25 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private fun getInstalledVersion(): String {
+        return try {
+            val pInfo = getApplication<Application>().packageManager.getPackageInfo(getApplication<Application>().packageName, 0)
+            pInfo.versionName ?: "1.1.0"
+        } catch (e: Exception) {
+            "1.1.0"
+        }
+    }
+
     private fun checkUpdatesSilently() {
         viewModelScope.launch {
-            appUpdater.checkForUpdates("1.0.0", isManualCheck = false)
+            appUpdater.checkForUpdates(getInstalledVersion(), isManualCheck = false)
         }
     }
 
     fun checkUpdatesManual() {
         viewModelScope.launch {
             _uiState.update { it.copy(isUpdateDialogVisible = true) }
-            appUpdater.checkForUpdates("1.0.0", isManualCheck = true)
+            appUpdater.checkForUpdates(getInstalledVersion(), isManualCheck = true)
         }
     }
 

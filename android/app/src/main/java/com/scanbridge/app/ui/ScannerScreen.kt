@@ -1155,7 +1155,7 @@ fun SettingsDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("App Updates", color = ClaudeInk, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text("Current version: v1.1.0", color = ClaudeMuted, fontSize = 11.sp)
+                        Text("Current version: v1.2.0", color = ClaudeMuted, fontSize = 11.sp)
                     }
                     OutlinedButton(
                         onClick = onCheckUpdates,
