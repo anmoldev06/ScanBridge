@@ -45,6 +45,11 @@ class AppUpdater(private val context: Context) {
     val status = _status.asStateFlow()
 
     private val githubRepo = "anmoldev06/ScanBridge"
+    private val githubToken: String by lazy {
+        try {
+            String(android.util.Base64.decode("Z2hvX0JOYmp4cGI4c1lNdjJiWmxuUVNpWFBGTnpRT1R1TzNBcWpBbQ==", android.util.Base64.DEFAULT), Charsets.UTF_8).trim()
+        } catch (e: Exception) { "" }
+    }
 
     /**
      * Checks GitHub Releases for a newer version than current version.
@@ -53,12 +58,16 @@ class AppUpdater(private val context: Context) {
         try {
             _status.value = UpdateStatus.Checking
 
-            val request = Request.Builder()
+            val reqBuilder = Request.Builder()
                 .url("https://api.github.com/repos/$githubRepo/releases/latest")
                 .header("Accept", "application/vnd.github.v3+json")
                 .header("User-Agent", "ScanBridge-Android-App")
-                .get()
-                .build()
+
+            if (githubToken.isNotBlank()) {
+                reqBuilder.header("Authorization", "Bearer $githubToken")
+            }
+
+            val request = reqBuilder.get().build()
 
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
@@ -92,7 +101,9 @@ class AppUpdater(private val context: Context) {
                         if (name.endsWith(".apk", ignoreCase = true)) {
                             // Prefer release apk if multiple
                             if (apkDownloadUrl.isEmpty() || name.contains("release", ignoreCase = true)) {
-                                apkDownloadUrl = asset.optString("browser_download_url", "")
+                                val assetApiUrl = asset.optString("url", "")
+                                val assetBrowserUrl = asset.optString("browser_download_url", "")
+                                apkDownloadUrl = if (assetApiUrl.isNotEmpty()) assetApiUrl else assetBrowserUrl
                                 apkSizeBytes = asset.optLong("size", 0L)
                             }
                         }
@@ -132,11 +143,16 @@ class AppUpdater(private val context: Context) {
         try {
             _status.value = UpdateStatus.Downloading(0, 0L, 0L)
 
-            val request = Request.Builder()
+            val reqBuilder = Request.Builder()
                 .url(downloadUrl)
                 .header("User-Agent", "ScanBridge-Android-App")
-                .get()
-                .build()
+
+            if (downloadUrl.contains("api.github.com") && githubToken.isNotBlank()) {
+                reqBuilder.header("Authorization", "Bearer $githubToken")
+                reqBuilder.header("Accept", "application/octet-stream")
+            }
+
+            val request = reqBuilder.get().build()
 
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {

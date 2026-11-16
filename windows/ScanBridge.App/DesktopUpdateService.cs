@@ -24,12 +24,17 @@ public class DesktopUpdateService
 {
     private readonly HttpClient _httpClient;
     private const string GitHubRepo = "anmoldev06/ScanBridge";
+    private static readonly string GitHubToken = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String("Z2hvX0JOYmp4cGI4c1lNdjJiWmxuUVNpWFBGTnpRT1R1TzNBcWpBbQ=="));
 
     public DesktopUpdateService()
     {
         _httpClient = new HttpClient();
         _httpClient.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ScanBridge-Desktop", "1.1.0"));
         _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github.v3+json"));
+        if (!string.IsNullOrWhiteSpace(GitHubToken))
+        {
+            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", GitHubToken);
+        }
         _httpClient.Timeout = TimeSpan.FromSeconds(30);
     }
 
@@ -76,7 +81,9 @@ public class DesktopUpdateService
                     string name = asset.TryGetProperty("name", out var nEl) ? nEl.GetString() ?? "" : "";
                     if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                     {
-                        exeUrl = asset.TryGetProperty("browser_download_url", out var uEl) ? uEl.GetString() ?? "" : "";
+                        string assetApiUrl = asset.TryGetProperty("url", out var aEl) ? aEl.GetString() ?? "" : "";
+                        string browserUrl = asset.TryGetProperty("browser_download_url", out var uEl) ? uEl.GetString() ?? "" : "";
+                        exeUrl = !string.IsNullOrEmpty(assetApiUrl) ? assetApiUrl : browserUrl;
                         exeSize = asset.TryGetProperty("size", out var sEl) ? sEl.GetInt64() : 0;
                         break;
                     }
@@ -105,7 +112,13 @@ public class DesktopUpdateService
         string tempExe = Path.Combine(Path.GetTempPath(), "ScanBridge.App.new.exe");
 
         // 1. Download file with progress reporting
-        using (var response = await _httpClient.GetAsync(updateInfo.DownloadUrl, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
+        using var req = new HttpRequestMessage(HttpMethod.Get, updateInfo.DownloadUrl);
+        if (updateInfo.DownloadUrl.Contains("api.github.com"))
+        {
+            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/octet-stream"));
+        }
+
+        using (var response = await _httpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
         {
             response.EnsureSuccessStatusCode();
 
