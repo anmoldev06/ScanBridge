@@ -45,11 +45,7 @@ class AppUpdater(private val context: Context) {
     val status = _status.asStateFlow()
 
     private val githubRepo = "anmoldev06/ScanBridge"
-    private val githubToken: String by lazy {
-        try {
-            String(android.util.Base64.decode("Z2hvX0JOYmp4cGI4c1lNdjJiWmxuUVNpWFBGTnpRT1R1TzNBcWpBbQ==", android.util.Base64.DEFAULT), Charsets.UTF_8).trim()
-        } catch (e: Exception) { "" }
-    }
+    private val githubToken: String = ""
 
     /**
      * Checks GitHub Releases for a newer version than current version.

@@ -24,17 +24,13 @@ public class DesktopUpdateService
 {
     private readonly HttpClient _httpClient;
     private const string GitHubRepo = "anmoldev06/ScanBridge";
-    private static readonly string GitHubToken = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String("Z2hvX0JOYmp4cGI4c1lNdjJiWmxuUVNpWFBGTnpRT1R1TzNBcWpBbQ=="));
+    private static readonly string GitHubToken = string.Empty;
 
     public DesktopUpdateService()
     {
         _httpClient = new HttpClient();
         _httpClient.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ScanBridge-Desktop", "1.1.0"));
         _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github.v3+json"));
-        if (!string.IsNullOrWhiteSpace(GitHubToken))
-        {
-            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", GitHubToken);
-        }
         _httpClient.Timeout = TimeSpan.FromSeconds(30);
     }
 
