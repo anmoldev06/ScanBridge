@@ -182,6 +182,14 @@
 
                 <!-- Status Pill & Action Button -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- Update Notification Badge -->
+                    <Border x:Name="UpdateBadge" Background="#FEF3C7" BorderBrush="#FCD34D" BorderThickness="1" CornerRadius="8" Padding="10,6" Margin="0,0,12,0" Visibility="Collapsed" Cursor="Hand" MouseDown="UpdateBadge_MouseDown">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="⚡" FontSize="11" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TxtTopUpdateVer" Text="Update Available" FontSize="11" FontWeight="Bold" Foreground="#D97706" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+
                     <Border x:Name="ServerStatusBadge" Background="#E6F4EA" CornerRadius="8" Padding="12,6" Margin="0,0,12,0">
                         <StackPanel Orientation="Horizontal">
                             <Ellipse x:Name="ServerStatusDot" Width="7" Height="7" Fill="{StaticResource ClaudeSuccess}" Margin="0,0,8,0" VerticalAlignment="Center"/>
@@ -244,9 +252,27 @@
                                 <TextBlock x:Name="TxtPort" Text="8765 (UDP Beacon Active)" FontWeight="SemiBold" Foreground="{StaticResource ClaudeInk}" HorizontalAlignment="Right" FontSize="12"/>
                             </Grid>
                             <Grid Margin="0,4,0,0">
-                                <TextBlock Text="Dual Mode Action:" Foreground="{StaticResource ClaudeMuted}" FontSize="12"/>
-                                <TextBlock Text="Auto Paste + Copy" FontWeight="Bold" Foreground="{StaticResource ClaudeSuccess}" HorizontalAlignment="Right" FontSize="12"/>
+                                <TextBlock Text="Injection Mode:" Foreground="{StaticResource ClaudeMuted}" FontSize="12"/>
+                                <TextBlock x:Name="TxtCurrentModeLabel" Text="Auto Paste + Enter" FontWeight="Bold" Foreground="{StaticResource ClaudeSuccess}" HorizontalAlignment="Right" FontSize="12"/>
                             </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Input Injection Method Card -->
+                    <Border Style="{StaticResource ClaudeCard}">
+                        <StackPanel>
+                            <TextBlock Text="Input Method" FontFamily="Georgia, serif" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource ClaudeInk}" Margin="0,0,0,4"/>
+                            <TextBlock Text="Choose how barcodes/QRs are injected into cursor:" FontSize="12" Foreground="{StaticResource ClaudeMuted}" Margin="0,0,0,10"/>
+
+                            <RadioButton x:Name="RadioModePaste" Content="Auto-Paste (Ctrl + V) [Fastest &amp; Default]" IsChecked="True"
+                                         Foreground="{StaticResource ClaudeInk}" Margin="0,4" Checked="RadioMode_Checked"/>
+                            <TextBlock Text="Copies to clipboard and pastes at cursor (125ms settle delay for Excel/Sheets)."
+                                       FontSize="11" Foreground="{StaticResource ClaudeMuted}" Margin="20,0,0,6" TextWrapping="Wrap"/>
+
+                            <RadioButton x:Name="RadioModeTyping" Content="Direct Keystrokes (Type) [Universal]"
+                                         Foreground="{StaticResource ClaudeInk}" Margin="0,4" Checked="RadioMode_Checked"/>
+                            <TextBlock Text="Simulates physical USB scanner gun typing character-by-character."
+                                       FontSize="11" Foreground="{StaticResource ClaudeMuted}" Margin="20,0,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
 
@@ -256,9 +282,9 @@
                             <TextBlock Text="After Barcode is Typed" FontFamily="Georgia, serif" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource ClaudeInk}" Margin="0,0,0,4"/>
                             <TextBlock Text="Action performed immediately at cursor position:" FontSize="12" Foreground="{StaticResource ClaudeMuted}" Margin="0,0,0,10"/>
 
-                            <RadioButton x:Name="RadioSuffixEnter" Content="Press Enter key (Default)" IsChecked="True"
+                            <RadioButton x:Name="RadioSuffixEnter" Content="Press Enter key (Default - Excel Next Row)" IsChecked="True"
                                          Foreground="{StaticResource ClaudeInk}" Margin="0,4" Checked="RadioSuffix_Checked"/>
-                            <RadioButton x:Name="RadioSuffixTab" Content="Press Tab key (Next field)"
+                            <RadioButton x:Name="RadioSuffixTab" Content="Press Tab key (Next field / column)"
                                          Foreground="{StaticResource ClaudeInk}" Margin="0,4" Checked="RadioSuffix_Checked"/>
                             <RadioButton x:Name="RadioSuffixNone" Content="Raw Barcode Only (No suffix key)"
                                          Foreground="{StaticResource ClaudeInk}" Margin="0,4" Checked="RadioSuffix_Checked"/>
@@ -266,7 +292,7 @@
                     </Border>
 
                     <!-- System Behavior Card (Run in Background Toggle) -->
-                    <Border Style="{StaticResource ClaudeCard}" Margin="0,14,0,0">
+                    <Border Style="{StaticResource ClaudeCard}">
                         <StackPanel>
                             <TextBlock Text="System Behavior" FontFamily="Georgia, serif" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource ClaudeInk}" Margin="0,0,0,4"/>
                             <TextBlock Text="Configure app closing behavior:" FontSize="12" Foreground="{StaticResource ClaudeMuted}" Margin="0,0,0,10"/>
@@ -277,6 +303,32 @@
                                       Checked="ChkRunInBackground_Changed" Unchecked="ChkRunInBackground_Changed"/>
                             <TextBlock Text="When unchecked, closing the window completely exits ScanBridge."
                                        FontSize="11" Foreground="{StaticResource ClaudeMuted}" Margin="20,4,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ScanBridge Desktop OTA Updates Card -->
+                    <Border Style="{StaticResource ClaudeCard}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,8">
+                                <TextBlock Text="ScanBridge Updates" FontFamily="Georgia, serif" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource ClaudeInk}" VerticalAlignment="Center"/>
+                                <Border Background="{StaticResource ClaudeSurfaceCard}" CornerRadius="6" Padding="6,2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <TextBlock x:Name="TxtDesktopCurrentVer" Text="v1.1.0" FontSize="11" FontWeight="Bold" Foreground="{StaticResource ClaudeMuted}"/>
+                                </Border>
+                            </Grid>
+                            <TextBlock x:Name="TxtUpdateStatus" Text="ScanBridge checks for updates automatically." FontSize="12" Foreground="{StaticResource ClaudeMuted}" Margin="0,0,0,10" TextWrapping="Wrap"/>
+
+                            <!-- Update Available Banner -->
+                            <Border x:Name="PnlUpdateAvailable" Background="#FEF3C7" BorderBrush="#FCD34D" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,10" Visibility="Collapsed">
+                                <StackPanel>
+                                    <TextBlock x:Name="TxtNewVersionTitle" Text="New version available: v1.2.0" FontWeight="Bold" Foreground="#92400E" FontSize="12"/>
+                                    <TextBlock x:Name="TxtNewVersionNotes" Text="" FontSize="11" Foreground="#B45309" Margin="0,2,0,8" TextWrapping="Wrap" MaxHeight="60" TextTrimming="CharacterEllipsis"/>
+                                    <Button x:Name="BtnApplyUpdate" Click="BtnApplyUpdate_Click" Content="Update &amp; Restart Now" Style="{StaticResource CoralButton}" Height="30" FontSize="11"/>
+                                    <!-- Progress bar during download -->
+                                    <ProgressBar x:Name="PrgUpdateDownload" Height="6" Margin="0,8,0,0" Foreground="{StaticResource ClaudeCoral}" Background="#FDE68A" Visibility="Collapsed"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Button x:Name="BtnCheckUpdates" Click="BtnCheckUpdates_Click" Content="Check for Updates" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Height="30" FontSize="11"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>

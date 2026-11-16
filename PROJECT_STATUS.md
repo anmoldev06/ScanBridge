@@ -1,12 +1,32 @@
 # ScanBridge Project Status
 
-**Current Version:** 1.6.0  
-**Last Updated:** 2026-11-14  
-**Active Phase:** In-App OTA Updates & Adjustable Viewfinder
+**Current Version:** 1.7.0  
+**Last Updated:** 2026-11-16  
+**Active Phase:** Spreadsheet Enter Auto-Row Fix & Desktop Windows OTA Updater
 
 ---
 
-## 1. Latest Enhancements (v1.6.0)
+## 1. Latest Enhancements (v1.7.0)
+
+1. **Spreadsheet Enter Auto-Commit & Next-Row Jump Fix (Excel, Google Sheets, Chromium):**
+   - **Root Cause:** When `Ctrl+V` paste was injected, Windows often still reported modifier key state (`VK_CONTROL`) when `VK_RETURN` was fired. In Excel and Google Sheets, `Ctrl + Enter` commits the cell value **without moving the cursor to the next row**! Additionally, 65ms was too fast for Chromium's async clipboard handler in Google Sheets, causing the Enter keystroke to be dropped. QR codes also frequently had trailing `\r\n` characters that locked cells into multi-line edit mode.
+   - **Fix Implemented:**
+     - **Explicit Modifier Release:** Before dispatching Enter/Tab suffix, `WindowsKeyboardInjector` explicitly forces `KEYEVENTF_KEYUP` for `VK_CONTROL`, `VK_LCONTROL`, `VK_SHIFT`, and `VK_MENU` (Alt), ensuring Enter is 100% pure Enter.
+     - **Expanded Settle Delay:** Increased settle buffer to 125ms to allow Excel and web-based Google Sheets enough time to complete clipboard parsing before committing.
+     - **Keystroke Hold Duration:** Suffix keypress hold duration extended to 35ms with hardware scan codes (`SCAN_RETURN = 0x1C`).
+     - **Trailing Return Sanitization:** Cleaned `\r\n` from scanned QR codes so single cells receive clean strings without expanding into multi-line blocks.
+     - **Dual Injection Mode Toggle:** Added UI toggle between **Auto-Paste (Ctrl+V)** (fastest) and **Direct Keystroke Typing** (simulates physical USB hardware scanner gun character-by-character).
+
+2. **Windows Desktop App OTA Auto-Updater (`DesktopUpdateService.cs`):**
+   - Direct In-App update engine for Windows portable executable (`ScanBridge.App.exe`).
+   - Connects to GitHub Releases API (`anmoldev06/ScanBridge/releases/latest`) on startup and via manual button.
+   - Live download progress bar within the WPF dashboard.
+   - Self-updating script (`scanbridge_ota_update.bat`) seamlessly swaps the running `.exe` after process termination and auto-restarts into the new version with zero user ceremony.
+   - Notification pill badge in the top bar: `⚡ Update Available`.
+
+---
+
+## 2. Previous Enhancements (v1.6.0)
 
 1. **In-App Self-Updating / OTA (Over-The-Air) Updates:**
    - Standalone GitHub Releases updater service (`AppUpdater.kt`) for sideloaded/direct APK distributions.

@@ -9,18 +9,25 @@ public class WindowsKeyboardInjector : IKeyboardInjector
     private const uint INPUT_KEYBOARD = 1;
     private const uint KEYEVENTF_KEYUP = 0x0002;
     private const uint KEYEVENTF_UNICODE = 0x0004;
+    private const uint KEYEVENTF_SCANCODE = 0x0008;
 
     // Virtual Key Codes
     private const ushort VK_RETURN = 0x0D;
     private const ushort VK_TAB = 0x09;
     private const ushort VK_CONTROL = 0x11;
+    private const ushort VK_LCONTROL = 0xA2;
+    private const ushort VK_RCONTROL = 0xA3;
+    private const ushort VK_SHIFT = 0x10;
+    private const ushort VK_MENU = 0x12; // Alt
     private const ushort VK_V = 0x56;
 
-    // Hardware Scan Codes (Required for 100% compatibility with Excel, Word, and Chromium)
+    // Hardware Scan Codes (Set 1 Scan Codes required for 100% compatibility with Excel, Word, Sheets)
     private const ushort SCAN_RETURN = 0x1C;
     private const ushort SCAN_TAB = 0x0F;
     private const ushort SCAN_CONTROL = 0x1D;
     private const ushort SCAN_V = 0x2F;
+    private const ushort SCAN_SHIFT = 0x2A;
+    private const ushort SCAN_ALT = 0x38;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct INPUT
@@ -137,10 +144,10 @@ public class WindowsKeyboardInjector : IKeyboardInjector
         if (sent != (uint)inputs.Length)
             return false;
 
-        // If a suffix is requested, allow target app to digest the typed characters before sending Enter/Tab
+        // Allow target spreadsheet/field time to ingest the typed characters before sending Enter/Tab
         if (suffix != InputSuffixOption.None)
         {
-            Thread.Sleep(50);
+            Thread.Sleep(80);
             InjectSuffix(suffix);
         }
 
@@ -148,6 +155,11 @@ public class WindowsKeyboardInjector : IKeyboardInjector
     }
 
     public bool InjectPaste(InputSuffixOption suffix)
+    {
+        return InjectPaste(suffix, 120);
+    }
+
+    public bool InjectPaste(InputSuffixOption suffix, int settleDelayMs)
     {
         // 1. Send Ctrl + V
         var inputs = new INPUT[4];
@@ -164,11 +176,12 @@ public class WindowsKeyboardInjector : IKeyboardInjector
         if (sent != (uint)inputs.Length)
             return false;
 
-        // 2. Critical for Excel & Office: Give Excel's UI thread 65ms to complete the paste
-        // into the active cell BEFORE sending the Enter key.
+        // 2. Critical for Excel, Google Sheets, and Chromium:
+        // Give the active cell / DOM 120ms to commit the pasted clipboard content
+        // BEFORE sending the Enter key.
         if (suffix != InputSuffixOption.None)
         {
-            Thread.Sleep(65);
+            Thread.Sleep(Math.Max(80, settleDelayMs));
             InjectSuffix(suffix);
         }
 
@@ -194,14 +207,27 @@ public class WindowsKeyboardInjector : IKeyboardInjector
                 return true;
         }
 
-        // Key Down with hardware scan code
+        // Step 1: Explicitly release Ctrl, Shift, and Alt in the Windows input message queue.
+        // This guarantees that Enter is processed as pure Enter (and NEVER misidentified as Ctrl+Enter,
+        // which in Excel/Google Sheets commits the cell while leaving the selection on the same row).
+        var releaseMods = new INPUT[]
+        {
+            CreateKeyInput(VK_CONTROL, SCAN_CONTROL, KEYEVENTF_KEYUP),
+            CreateKeyInput(VK_LCONTROL, SCAN_CONTROL, KEYEVENTF_KEYUP),
+            CreateKeyInput(VK_SHIFT, SCAN_SHIFT, KEYEVENTF_KEYUP),
+            CreateKeyInput(VK_MENU, SCAN_ALT, KEYEVENTF_KEYUP)
+        };
+        SendInput((uint)releaseMods.Length, releaseMods, Marshal.SizeOf<INPUT>());
+        Thread.Sleep(15);
+
+        // Step 2: Key Down (Virtual Key + Hardware Scan Code)
         var down = new INPUT[1] { CreateKeyInput(vk, scanCode, 0) };
         uint sentDown = SendInput(1, down, Marshal.SizeOf<INPUT>());
 
-        // 25ms keystroke hold duration so Excel/Windows registers full keypress cycle
-        Thread.Sleep(25);
+        // 35ms key-hold duration so spreadsheet UI threads reliably register the key down cycle
+        Thread.Sleep(35);
 
-        // Key Up
+        // Step 3: Key Up
         var up = new INPUT[1] { CreateKeyInput(vk, scanCode, KEYEVENTF_KEYUP) };
         uint sentUp = SendInput(1, up, Marshal.SizeOf<INPUT>());
 

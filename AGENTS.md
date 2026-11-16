@@ -91,13 +91,21 @@ ScanBridge/
 ## 4. Core Windows Subsystems
 
 ### A. Dual-Mode Input Injection (`WindowsKeyboardInjector.cs`)
-- **Direct Paste (`Ctrl + V`)**: Fires `VK_CONTROL` + `VK_V` followed by a **65ms settle delay**.
+- **Direct Paste (`Ctrl + V`)**: Fires `VK_CONTROL` + `VK_V` followed by a **125ms settle delay**.
+- **Explicit Modifier Key Cleanup**:
+  - Before firing Enter/Tab, the injector explicitly forces `KEYEVENTF_KEYUP` for `VK_CONTROL`, `VK_LCONTROL`, `VK_SHIFT`, and `VK_MENU` (Alt).
+  - This prevents Excel and Google Sheets from misidentifying Enter as `Ctrl + Enter` (which commits cell value while remaining on the same row).
 - **Hardware Scan Code Suffix**:
-  - `Enter`: `VK_RETURN = 0x0D`, `SCAN_RETURN = 0x1C` (25ms hold duration).
+  - `Enter`: `VK_RETURN = 0x0D`, `SCAN_RETURN = 0x1C` (35ms hold duration).
   - `Tab`: `VK_TAB = 0x09`, `SCAN_TAB = 0x0F`.
-- The 65ms buffer allows Microsoft Excel, Google Sheets, and ERP web forms to commit the pasted clipboard content before the Enter key arrives, ensuring automatic row jumping (`Row 1 -> Row 2 -> Row 3`).
+- **Direct Keystroke Typing Fallback**: Allows typing character-by-character directly via Unicode inputs for ERPs and forms that reject clipboard paste.
 
-### B. Single-Instance Mutex & Tray Lifecycle
+### B. Windows In-App Self-Updating / OTA Updates (`DesktopUpdateService.cs`)
+- Connects to GitHub Releases API (`anmoldev06/ScanBridge/releases/latest`) on startup and via UI.
+- Progress-tracked download of single-file executable into temporary directory.
+- Dispatches atomic replacement batch script (`scanbridge_ota_update.bat`) that waits for process exit, overwrites the target executable, and relaunches the updated app.
+
+### C. Single-Instance Mutex & Tray Lifecycle
 - Named Mutex `ScanBridge_SingleInstance_App_Mutex` prevents port 8765 address collisions (`WSAEADDRINUSE`).
 - If another instance is launched, it restores and focuses the existing window via `SetForegroundWindow` and terminates immediately.
 - "Run in background" checkbox controls whether clicking `[X]` minimizes to system tray or cleanly calls `Application.Current.Shutdown()`.

@@ -17,8 +17,11 @@ public partial class MainWindow : Window
     private readonly IKeyboardInjector _keyboardInjector;
     private readonly IBarcodeServer _barcodeServer;
     private readonly DiscoveryBeacon _discoveryBeacon;
+    private readonly DesktopUpdateService _updateService;
 
+    private DesktopUpdateInfo? _availableUpdate;
     private InputSuffixOption _currentSuffix = InputSuffixOption.Enter;
+    private InputInjectionMode _currentMode = InputInjectionMode.AutoPaste;
     private int _totalScans = 0;
     private int _totalInjections = 0;
     private Forms.NotifyIcon? _notifyIcon;
@@ -36,6 +39,7 @@ public partial class MainWindow : Window
         _keyboardInjector = new WindowsKeyboardInjector();
         _barcodeServer = new BarcodeWebSocketServer();
         _discoveryBeacon = new DiscoveryBeacon();
+        _updateService = new DesktopUpdateService();
 
         _barcodeServer.StateChanged += OnServerStateChanged;
         _barcodeServer.DeviceStatusChanged += OnDeviceStatusChanged;
@@ -50,7 +54,17 @@ public partial class MainWindow : Window
         LoadSettings();
         SetupSystemTray();
         RefreshPairingInfo();
+        TxtDesktopCurrentVer.Text = $"v{_updateService.GetCurrentVersion()}";
+        UpdateModeLabel();
         _ = StartServerAsync();
+        _ = Task.Run(() => CheckForUpdatesAsync(silent: true));
+    }
+
+    private void UpdateModeLabel()
+    {
+        string modeStr = _currentMode == InputInjectionMode.DirectTyping ? "Direct Typing" : "Auto Paste (Ctrl+V)";
+        string suffixStr = _currentSuffix == InputSuffixOption.Enter ? "+ Enter" : (_currentSuffix == InputSuffixOption.Tab ? "+ Tab" : "(No Suffix)");
+        TxtCurrentModeLabel.Text = $"{modeStr} {suffixStr}";
     }
 
     private void LoadSettings()
@@ -69,6 +83,20 @@ public partial class MainWindow : Window
                     RadioSuffixEnter.IsChecked = _currentSuffix == InputSuffixOption.Enter;
                     RadioSuffixTab.IsChecked = _currentSuffix == InputSuffixOption.Tab;
                     RadioSuffixNone.IsChecked = _currentSuffix == InputSuffixOption.None;
+
+                    _currentMode = settings.InjectionMode;
+                    if (_currentMode == InputInjectionMode.DirectTyping)
+                    {
+                        RadioModeTyping.IsChecked = true;
+                        RadioModePaste.IsChecked = false;
+                    }
+                    else
+                    {
+                        RadioModePaste.IsChecked = true;
+                        RadioModeTyping.IsChecked = false;
+                    }
+
+                    UpdateModeLabel();
                     return;
                 }
             }
@@ -78,6 +106,9 @@ public partial class MainWindow : Window
         // Default: Run in background is disabled (so closing [X] completely closes the app)
         _runInBackground = false;
         ChkRunInBackground.IsChecked = false;
+        RadioModePaste.IsChecked = true;
+        RadioSuffixEnter.IsChecked = true;
+        UpdateModeLabel();
     }
 
     private void SaveSettings()
@@ -90,11 +121,25 @@ public partial class MainWindow : Window
             var settings = new AppSettings
             {
                 MinimizeToTray = _runInBackground,
-                Suffix = _currentSuffix
+                Suffix = _currentSuffix,
+                InjectionMode = _currentMode,
+                SettleDelayMs = 125
             };
             File.WriteAllText(_settingsFilePath, JsonSerializer.Serialize(settings));
         }
         catch { }
+    }
+
+    private void RadioMode_Checked(object sender, RoutedEventArgs e)
+    {
+        if (RadioModeTyping?.IsChecked == true)
+            _currentMode = InputInjectionMode.DirectTyping;
+        else
+            _currentMode = InputInjectionMode.AutoPaste;
+
+        UpdateModeLabel();
+        SaveSettings();
+        AddLog($"Input method switched to: {(_currentMode == InputInjectionMode.DirectTyping ? "Direct Keystroke Typing (Hardware Gun Style)" : "Auto-Paste (Ctrl+V)")}");
     }
 
     private void ChkRunInBackground_Changed(object sender, RoutedEventArgs e)
@@ -309,44 +354,53 @@ public partial class MainWindow : Window
         var msg = e.Message;
         _totalScans++;
 
+        // Clean trailing newlines/carriage returns that break spreadsheet row jumping
+        string cleanValue = msg.Value.TrimEnd('\r', '\n');
+        if (string.IsNullOrEmpty(cleanValue)) cleanValue = msg.Value;
+
         // 1. Copy to Windows Clipboard immediately (STA Thread safe)
         Dispatcher.BeginInvoke(async () =>
         {
             try
             {
-                System.Windows.Clipboard.SetDataObject(msg.Value, true);
+                System.Windows.Clipboard.SetDataObject(cleanValue, true);
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"Clipboard copy warning: {ex.Message}");
             }
 
-            TxtLastBarcodeValue.Text = msg.Value;
+            TxtLastBarcodeValue.Text = cleanValue;
             TxtBarcodeFormat.Text = string.IsNullOrEmpty(msg.Format) ? "BARCODE" : msg.Format;
             TxtLastScanTimestamp.Text = DateTime.Now.ToString("HH:mm:ss.fff");
             TxtTotalScans.Text = _totalScans.ToString();
 
-            // 2. Auto-Paste (Ctrl+V) right at active cursor!
-            await Task.Delay(40); // Allow OS clipboard propagation
-            bool pasted = _keyboardInjector.InjectPaste(_currentSuffix);
-            if (pasted)
+            bool injected = false;
+            if (_currentMode == InputInjectionMode.DirectTyping)
+            {
+                // Direct character keystrokes (Universal for all ERPs, spreadsheets & web forms)
+                injected = _keyboardInjector.InjectText(cleanValue, _currentSuffix);
+            }
+            else
+            {
+                // Auto-Paste (Ctrl+V) with 125ms settle delay and modifier release for Excel/Google Sheets
+                await Task.Delay(40); // Allow OS clipboard propagation
+                injected = _keyboardInjector.InjectPaste(_currentSuffix, 125);
+                if (!injected)
+                {
+                    // Fallback to direct keystroke typing
+                    injected = _keyboardInjector.InjectText(cleanValue, _currentSuffix);
+                }
+            }
+
+            if (injected)
             {
                 _totalInjections++;
                 TxtTotalInjections.Text = _totalInjections.ToString();
             }
-            else
-            {
-                // Fallback to direct unicode keystrokes
-                bool typed = _keyboardInjector.InjectText(msg.Value, _currentSuffix);
-                if (typed)
-                {
-                    _totalInjections++;
-                    TxtTotalInjections.Text = _totalInjections.ToString();
-                }
-            }
         });
 
-        AddLog($"Received: '{msg.Value}' [{msg.Format}] -> Copied & Auto-Pasted (Ctrl+V)! (Suffix: {_currentSuffix})");
+        AddLog($"Received: '{cleanValue}' [{msg.Format}] -> {(_currentMode == InputInjectionMode.DirectTyping ? "Typed" : "Auto-Pasted (Ctrl+V)")} (Suffix: {_currentSuffix})");
     }
 
     private void OnLogMessage(object? sender, string message)
@@ -408,6 +462,7 @@ public partial class MainWindow : Window
         else if (RadioSuffixNone.IsChecked == true)
             _currentSuffix = InputSuffixOption.None;
 
+        UpdateModeLabel();
         SaveSettings();
     }
 
@@ -416,28 +471,129 @@ public partial class MainWindow : Window
         string text = TxtTestBarcode.Text;
         if (string.IsNullOrEmpty(text)) return;
 
+        string clean = text.TrimEnd('\r', '\n');
+
         try
         {
-            System.Windows.Clipboard.SetDataObject(text, true);
+            System.Windows.Clipboard.SetDataObject(clean, true);
         }
         catch { }
 
-        await Task.Delay(40);
-        bool success = _keyboardInjector.InjectPaste(_currentSuffix);
-        if (!success)
+        bool success = false;
+        if (_currentMode == InputInjectionMode.DirectTyping)
         {
-            success = _keyboardInjector.InjectText(text, _currentSuffix);
+            success = _keyboardInjector.InjectText(clean, _currentSuffix);
+        }
+        else
+        {
+            await Task.Delay(40);
+            success = _keyboardInjector.InjectPaste(_currentSuffix, 125);
+            if (!success)
+            {
+                success = _keyboardInjector.InjectText(clean, _currentSuffix);
+            }
         }
 
         _totalInjections++;
         TxtTotalInjections.Text = _totalInjections.ToString();
-        AddLog($"Test injection: '{text}' (Copied to Clipboard & Auto-Pasted: {success})");
+        AddLog($"Test injection: '{clean}' (Success: {success})");
     }
 
     private void BtnClearLog_Click(object sender, RoutedEventArgs e)
     {
         ListLogs.Items.Clear();
     }
+
+    #region Desktop OTA Update Handlers
+
+    private async Task CheckForUpdatesAsync(bool silent)
+    {
+        try
+        {
+            var info = await _updateService.CheckForUpdatesAsync().ConfigureAwait(false);
+            _availableUpdate = info;
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (info.IsUpdateAvailable)
+                {
+                    UpdateBadge.Visibility = Visibility.Visible;
+                    TxtTopUpdateVer.Text = $"Update v{info.LatestVersion} Available";
+                    PnlUpdateAvailable.Visibility = Visibility.Visible;
+                    TxtNewVersionTitle.Text = $"New version available: v{info.LatestVersion} ({info.FileSizeMb:0.1} MB)";
+                    TxtNewVersionNotes.Text = string.IsNullOrWhiteSpace(info.ReleaseNotes) ? "Latest stability, Excel Enter auto-row, and performance fixes." : info.ReleaseNotes;
+                    TxtUpdateStatus.Text = "A new update is available for ScanBridge.";
+                    AddLog($"OTA Update: Newer version v{info.LatestVersion} detected on GitHub.");
+                }
+                else
+                {
+                    UpdateBadge.Visibility = Visibility.Collapsed;
+                    PnlUpdateAvailable.Visibility = Visibility.Collapsed;
+                    if (!silent)
+                    {
+                        TxtUpdateStatus.Text = $"ScanBridge is up to date (v{info.CurrentVersion}).";
+                        AddLog($"ScanBridge is up to date (v{info.CurrentVersion}).");
+                    }
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            if (!silent)
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    TxtUpdateStatus.Text = $"Update check failed: {ex.Message}";
+                });
+            }
+        }
+    }
+
+    private async void BtnCheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        BtnCheckUpdates.IsEnabled = false;
+        TxtUpdateStatus.Text = "Checking GitHub for updates...";
+        await Task.Run(() => CheckForUpdatesAsync(silent: false));
+        BtnCheckUpdates.IsEnabled = true;
+    }
+
+    private async void BtnApplyUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_availableUpdate == null || string.IsNullOrEmpty(_availableUpdate.DownloadUrl))
+            return;
+
+        BtnApplyUpdate.IsEnabled = false;
+        PrgUpdateDownload.Visibility = Visibility.Visible;
+        PrgUpdateDownload.Value = 0;
+        TxtNewVersionTitle.Text = "Downloading update...";
+        AddLog($"Downloading ScanBridge v{_availableUpdate.LatestVersion} update...");
+
+        try
+        {
+            await Task.Run(async () =>
+            {
+                await _updateService.DownloadAndApplyUpdateAsync(_availableUpdate, pct =>
+                {
+                    Dispatcher.Invoke(() => PrgUpdateDownload.Value = pct);
+                });
+            });
+        }
+        catch (Exception ex)
+        {
+            BtnApplyUpdate.IsEnabled = true;
+            PrgUpdateDownload.Visibility = Visibility.Collapsed;
+            TxtNewVersionTitle.Text = "Update failed";
+            TxtUpdateStatus.Text = $"Error applying update: {ex.Message}";
+            AddLog($"Update error: {ex.Message}");
+        }
+    }
+
+    private void UpdateBadge_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        PnlUpdateAvailable.Visibility = Visibility.Visible;
+    }
+
+    #endregion
 
     protected override async void OnClosed(EventArgs e)
     {

@@ -80,4 +80,17 @@ public class KeyboardInjectorTests
             Assert.True(result);
         }
     }
+
+    [Theory]
+    [InlineData("1.0.0", "1.1.0", true)]
+    [InlineData("1.1.0", "1.2.0", true)]
+    [InlineData("1.1.0", "v1.2.0", true)]
+    [InlineData("1.1.0", "1.1.0", false)]
+    [InlineData("1.2.0", "1.1.0", false)]
+    [InlineData("2.0.0", "1.9.9", false)]
+    public void VersionHelper_DetectsNewerVersions(string current, string remote, bool expected)
+    {
+        bool isNewer = VersionHelper.IsNewerVersion(current, remote);
+        Assert.Equal(expected, isNewer);
+    }
 }

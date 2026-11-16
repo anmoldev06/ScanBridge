@@ -134,3 +134,25 @@ public class PairingPayload
     [JsonPropertyName("name")]
     public string Name { get; set; } = string.Empty;
 }
+
+public static class VersionHelper
+{
+    public static bool IsNewerVersion(string current, string remote)
+    {
+        if (string.IsNullOrWhiteSpace(remote)) return false;
+
+        var curParts = current.TrimStart('v', 'V').Split('.').Select(p => int.TryParse(p.Trim(), out int v) ? v : 0).ToList();
+        var remParts = remote.TrimStart('v', 'V').Split('.').Select(p => int.TryParse(p.Trim(), out int v) ? v : 0).ToList();
+
+        int maxLen = Math.Max(curParts.Count, remParts.Count);
+        for (int i = 0; i < maxLen; i++)
+        {
+            int c = i < curParts.Count ? curParts[i] : 0;
+            int r = i < remParts.Count ? remParts[i] : 0;
+            if (r > c) return true;
+            if (r < c) return false;
+        }
+
+        return false;
+    }
+}
