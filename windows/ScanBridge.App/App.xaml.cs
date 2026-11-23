@@ -22,6 +22,30 @@ public partial class App : System.Windows.Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        string logPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ScanBridge", "crash.log");
+        AppDomain.CurrentDomain.UnhandledException += (s, args) =>
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(logPath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllText(logPath, args.ExceptionObject.ToString());
+            }
+            catch { }
+        };
+
+        DispatcherUnhandledException += (s, args) =>
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(logPath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllText(logPath, args.Exception.ToString());
+            }
+            catch { }
+            args.Handled = false;
+        };
+
         try
         {
             const string mutexName = "ScanBridge_SingleInstance_App_Mutex";
@@ -41,26 +65,6 @@ public partial class App : System.Windows.Application
             }
         }
         catch { }
-
-        AppDomain.CurrentDomain.UnhandledException += (s, args) =>
-        {
-            try
-            {
-                File.WriteAllText("crash.log", args.ExceptionObject.ToString());
-            }
-            catch { }
-        };
-
-        DispatcherUnhandledException += (s, args) =>
-        {
-            try
-            {
-                File.WriteAllText("crash.log", args.Exception.ToString());
-                System.Windows.MessageBox.Show($"ScanBridge Startup Error:\n\n{args.Exception.Message}\n\n{args.Exception.StackTrace}", "ScanBridge Error", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-            catch { }
-            args.Handled = false;
-        };
 
         base.OnStartup(e);
     }

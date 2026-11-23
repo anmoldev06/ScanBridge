@@ -141,6 +141,104 @@ public class WebSocketServerTests
         await server.StopAsync();
     }
 
+    [Fact]
+    public async Task Server_HttpVersionEndpoint_ReturnsValidJson()
+    {
+        int port = GetAvailablePort();
+        await using var server = new BarcodeWebSocketServer();
+        server.LatestApkVersion = "1.3.0";
+        await server.StartAsync(port, "test-token");
+
+        using var http = new HttpClient();
+        var resp = await http.GetAsync($"http://127.0.0.1:{port}/api/version");
+        Assert.True(resp.IsSuccessStatusCode);
+        string content = await resp.Content.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(content);
+        Assert.Equal("1.3.0", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("/api/apk", doc.RootElement.GetProperty("apkUrl").GetString());
+
+        await server.StopAsync();
+    }
+
+    [Fact]
+    public async Task Server_HttpLandingPage_ReturnsHtml()
+    {
+        int port = GetAvailablePort();
+        await using var server = new BarcodeWebSocketServer();
+        await server.StartAsync(port, "test-token");
+
+        using var http = new HttpClient();
+        var resp = await http.GetAsync($"http://127.0.0.1:{port}/");
+        Assert.True(resp.IsSuccessStatusCode);
+        string content = await resp.Content.ReadAsStringAsync();
+        Assert.Contains("ScanBridge", content);
+        Assert.Contains("/api/apk", content);
+
+        await server.StopAsync();
+    }
+
+    [Fact]
+    public async Task Client_WhenApprovalDeclined_ReceivesDeclinedErrorAndCloses()
+    {
+        int port = GetAvailablePort();
+        string token = "test-token-approval";
+        await using var server = new BarcodeWebSocketServer();
+        server.IsDeviceTrustedChecker = (dev, ep) => false;
+        server.ConnectionApprovalHandler = async (req) =>
+        {
+            await Task.Yield();
+            return false; // User declines
+        };
+
+        await server.StartAsync(port, token);
+
+        using var client = new ClientWebSocket();
+        await client.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"), CancellationToken.None);
+
+        await SendJsonAsync(client, new PairRequestMessage { Token = token, DeviceName = "DeclinedPhone" });
+
+        // First message should be pairing_pending
+        string msg1 = await ReceiveJsonAsync(client);
+        Assert.Contains("pairing_pending", msg1);
+
+        // Second message should be error with CONNECTION_DECLINED
+        string msg2 = await ReceiveJsonAsync(client);
+        Assert.Contains("CONNECTION_DECLINED", msg2);
+
+        await server.StopAsync();
+    }
+
+    [Fact]
+    public async Task Client_WhenApprovalAccepted_ReceivesPairSuccess()
+    {
+        int port = GetAvailablePort();
+        string token = "test-token-approval-accept";
+        await using var server = new BarcodeWebSocketServer();
+        server.IsDeviceTrustedChecker = (dev, ep) => false;
+        server.ConnectionApprovalHandler = async (req) =>
+        {
+            await Task.Yield();
+            return true; // User accepts
+        };
+
+        await server.StartAsync(port, token);
+
+        using var client = new ClientWebSocket();
+        await client.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"), CancellationToken.None);
+
+        await SendJsonAsync(client, new PairRequestMessage { Token = token, DeviceName = "AcceptedPhone" });
+
+        // First message: pairing_pending
+        string msg1 = await ReceiveJsonAsync(client);
+        Assert.Contains("pairing_pending", msg1);
+
+        // Second message: pair_success
+        string msg2 = await ReceiveJsonAsync(client);
+        Assert.Contains("pair_success", msg2);
+
+        await server.StopAsync();
+    }
+
     private static async Task SendJsonAsync<T>(ClientWebSocket ws, T obj)
     {
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(obj);

@@ -131,26 +131,32 @@ public class WindowsKeyboardInjector : IKeyboardInjector
         if (string.IsNullOrEmpty(text))
             return false;
 
-        var inputs = new INPUT[text.Length * 2];
-        int idx = 0;
-
+        // Paced keystroke delivery: Dispatch character-by-character with 1ms inter-character delay
+        // to prevent fast-typing buffer drops in browsers, Excel, ERPs, and POS software
         for (int i = 0; i < text.Length; i++)
         {
             char c = text[i];
-            inputs[idx++] = CreateUnicodeInput(c, 0);
-            inputs[idx++] = CreateUnicodeInput(c, KEYEVENTF_KEYUP);
+            var charInputs = new INPUT[2];
+            charInputs[0] = CreateUnicodeInput(c, 0);
+            charInputs[1] = CreateUnicodeInput(c, KEYEVENTF_KEYUP);
+
+            uint sent = SendInput((uint)charInputs.Length, charInputs, Marshal.SizeOf<INPUT>());
+            if (sent != (uint)charInputs.Length)
+            {
+                LastWin32Error = Marshal.GetLastWin32Error();
+                return false;
+            }
+
+            if (text.Length > 1 && i < text.Length - 1)
+            {
+                Thread.Sleep(1);
+            }
         }
-
-        uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
-        LastWin32Error = Marshal.GetLastWin32Error();
-
-        if (sent != (uint)inputs.Length)
-            return false;
 
         // Allow target spreadsheet/field time to ingest the typed characters before sending Enter/Tab
         if (suffix != InputSuffixOption.None)
         {
-            Thread.Sleep(100);
+            Thread.Sleep(80);
             InjectSuffix(suffix);
         }
 

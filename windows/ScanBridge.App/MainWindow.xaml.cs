@@ -28,14 +28,16 @@ public partial class MainWindow : Window
     private Forms.NotifyIcon? _notifyIcon;
     private bool _isExplicitExit = false;
     private bool _runInBackground = false;
+    private bool _isLoaded = false;
+    private readonly HashSet<string> _trustedDevices = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _trustedDevicesLock = new();
+    private TaskCompletionSource<bool>? _approvalTcs;
     private readonly string _settingsFilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "ScanBridge", "settings.json");
 
     public MainWindow()
     {
-        InitializeComponent();
-
         _pairingService = new PairingService();
         _keyboardInjector = new WindowsKeyboardInjector();
         _barcodeServer = new BarcodeWebSocketServer();
@@ -46,12 +48,17 @@ public partial class MainWindow : Window
         _barcodeServer.DeviceStatusChanged += OnDeviceStatusChanged;
         _barcodeServer.BarcodeReceived += OnBarcodeReceived;
         _barcodeServer.LogMessage += OnLogMessage;
+        _barcodeServer.IsDeviceTrustedChecker = IsDeviceTrusted;
+        _barcodeServer.ConnectionApprovalHandler = HandleConnectionApprovalRequestAsync;
+
+        InitializeComponent();
 
         Loaded += OnWindowLoaded;
     }
 
     private void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
+        _isLoaded = true;
         LoadSettings();
         SetupSystemTray();
         RefreshPairingInfo();
@@ -103,6 +110,19 @@ public partial class MainWindow : Window
                         TxtCustomPcName.Text = string.IsNullOrWhiteSpace(_customDeviceName) ? Environment.MachineName : _customDeviceName;
                     _barcodeServer.ServerName = string.IsNullOrWhiteSpace(_customDeviceName) ? Environment.MachineName : _customDeviceName;
 
+                    if (settings.TrustedDevices != null)
+                    {
+                        lock (_trustedDevicesLock)
+                        {
+                            _trustedDevices.Clear();
+                            foreach (var dev in settings.TrustedDevices)
+                            {
+                                if (!string.IsNullOrWhiteSpace(dev))
+                                    _trustedDevices.Add(dev.Trim());
+                            }
+                        }
+                    }
+
                     UpdateModeLabel();
                     return;
                 }
@@ -131,22 +151,108 @@ public partial class MainWindow : Window
             var dir = Path.GetDirectoryName(_settingsFilePath);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
 
+            List<string> trusted;
+            lock (_trustedDevicesLock)
+            {
+                trusted = _trustedDevices.ToList();
+            }
+
             var settings = new AppSettings
             {
                 MinimizeToTray = _runInBackground,
                 Suffix = _currentSuffix,
                 InjectionMode = _currentMode,
                 SettleDelayMs = 125,
-                CustomDeviceName = _customDeviceName
+                CustomDeviceName = _customDeviceName,
+                TrustedDevices = trusted
             };
             File.WriteAllText(_settingsFilePath, JsonSerializer.Serialize(settings));
         }
         catch { }
     }
 
+    private bool IsDeviceTrusted(string deviceName, string endpoint)
+    {
+        lock (_trustedDevicesLock)
+        {
+            string ip = endpoint.Split(':')[0].Trim();
+            return _trustedDevices.Contains(deviceName)
+                || _trustedDevices.Contains(ip)
+                || _trustedDevices.Contains($"{deviceName}@{ip}");
+        }
+    }
+
+    private async Task<bool> HandleConnectionApprovalRequestAsync(ConnectionApprovalRequest req)
+    {
+        return await Dispatcher.InvokeAsync(async () =>
+        {
+            // Restore window if minimized or hidden in system tray
+            if (WindowState == WindowState.Minimized || Visibility != Visibility.Visible)
+            {
+                Show();
+                WindowState = WindowState.Normal;
+            }
+            Activate();
+            Topmost = true;
+            Topmost = false;
+            Focus();
+
+            TxtReqDeviceName.Text = req.DeviceName;
+            TxtReqDeviceIp.Text = req.Endpoint;
+            ChkRememberDevice.IsChecked = true;
+            OverlayConnectionRequest.Visibility = Visibility.Visible;
+
+            _approvalTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+            cts.Token.Register(() => _approvalTcs.TrySetResult(false));
+
+            bool approved = false;
+            try
+            {
+                approved = await _approvalTcs.Task;
+            }
+            catch
+            {
+                approved = false;
+            }
+
+            OverlayConnectionRequest.Visibility = Visibility.Collapsed;
+
+            if (approved && ChkRememberDevice.IsChecked == true)
+            {
+                lock (_trustedDevicesLock)
+                {
+                    string ip = req.Endpoint.Split(':')[0].Trim();
+                    if (!string.IsNullOrEmpty(req.DeviceName)) _trustedDevices.Add(req.DeviceName);
+                    if (!string.IsNullOrEmpty(ip)) _trustedDevices.Add(ip);
+                    _trustedDevices.Add($"{req.DeviceName}@{ip}");
+                }
+                SaveSettings();
+                AddLog($"Device '{req.DeviceName}' approved & added to trusted devices.");
+            }
+            else if (!approved)
+            {
+                AddLog($"Connection from '{req.DeviceName}' ({req.Endpoint}) was declined or timed out.");
+            }
+
+            return approved;
+        }).Task.Unwrap();
+    }
+
+    private void BtnAcceptRequest_Click(object sender, RoutedEventArgs e)
+    {
+        _approvalTcs?.TrySetResult(true);
+    }
+
+    private void BtnDeclineRequest_Click(object sender, RoutedEventArgs e)
+    {
+        _approvalTcs?.TrySetResult(false);
+    }
+
     private void RadioMode_Checked(object sender, RoutedEventArgs e)
     {
-        if (RadioModeTyping == null || RadioModePaste == null) return;
+        if (!_isLoaded || RadioModeTyping == null || RadioModePaste == null) return;
 
         if (RadioModeTyping.IsChecked == true)
             _currentMode = InputInjectionMode.DirectTyping;
@@ -160,7 +266,7 @@ public partial class MainWindow : Window
 
     private void ChkRunInBackground_Changed(object sender, RoutedEventArgs e)
     {
-        if (ChkRunInBackground == null) return;
+        if (!_isLoaded || ChkRunInBackground == null) return;
         _runInBackground = ChkRunInBackground.IsChecked == true;
         SaveSettings();
         AddLog($"Run in background: {(_runInBackground ? "Enabled (Minimizes to tray on close)" : "Disabled (Exits completely on close)")}");
@@ -271,6 +377,10 @@ public partial class MainWindow : Window
             var payload = _pairingService.CreatePairingPayload(8765, effectiveName);
             TxtLocalIp.Text = payload.Ip;
             TxtPort.Text = payload.Port.ToString();
+            if (TxtApkDownloadUrl != null)
+            {
+                TxtApkDownloadUrl.Text = $"Phone link: http://{payload.Ip}:{payload.Port}/apk";
+            }
 
             byte[] qrBytes = _pairingService.GenerateQrCodePng(payload, 8);
             using var ms = new MemoryStream(qrBytes);
@@ -446,7 +556,7 @@ public partial class MainWindow : Window
 
     private void AddLog(string msg)
     {
-        if (ListLogs == null) return;
+        if (!_isLoaded || ListLogs == null) return;
 
         if (Dispatcher.CheckAccess())
         {
@@ -492,9 +602,36 @@ public partial class MainWindow : Window
         AddLog("Pairing token regenerated. Re-pair your Android scanner.");
     }
 
+    private void BtnDownloadApk_Click(object sender, RoutedEventArgs e)
+    {
+        string ip = TxtLocalIp?.Text ?? "localhost";
+        string port = TxtPort?.Text?.Split(' ')[0] ?? "8765";
+        string url = $"http://{ip}:{port}/apk";
+
+        try
+        {
+            System.Windows.Clipboard.SetText(url);
+            AddLog($"Copied Mobile APK Download URL to clipboard: {url}");
+            System.Windows.MessageBox.Show(
+                $"To install or update the ScanBridge Android app on your phone, open this link in your phone's browser (Chrome) on the same Wi-Fi:\n\n{url}\n\n(The link has also been copied to your clipboard!)",
+                "Download ScanBridge Mobile APK",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            AddLog($"Failed to copy URL: {ex.Message}");
+        }
+    }
+
+    private void TxtApkDownloadUrl_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        BtnDownloadApk_Click(sender, e);
+    }
+
     private void RadioSuffix_Checked(object sender, RoutedEventArgs e)
     {
-        if (RadioSuffixEnter == null || RadioSuffixTab == null || RadioSuffixNone == null) return;
+        if (!_isLoaded || RadioSuffixEnter == null || RadioSuffixTab == null || RadioSuffixNone == null) return;
 
         if (RadioSuffixEnter.IsChecked == true)
             _currentSuffix = InputSuffixOption.Enter;

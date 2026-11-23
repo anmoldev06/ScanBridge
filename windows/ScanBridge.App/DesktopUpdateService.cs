@@ -10,7 +10,7 @@ namespace ScanBridge.App;
 
 public class DesktopUpdateInfo
 {
-    public string CurrentVersion { get; set; } = "1.1.0";
+    public string CurrentVersion { get; set; } = "1.3.1";
     public string LatestVersion { get; set; } = string.Empty;
     public string ReleaseNotes { get; set; } = string.Empty;
     public string DownloadUrl { get; set; } = string.Empty;
@@ -29,7 +29,7 @@ public class DesktopUpdateService
     public DesktopUpdateService()
     {
         _httpClient = new HttpClient();
-        _httpClient.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ScanBridge-Desktop", "1.1.0"));
+        _httpClient.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ScanBridge-Desktop", "1.3.1"));
         _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github.v3+json"));
         _httpClient.Timeout = TimeSpan.FromSeconds(30);
     }

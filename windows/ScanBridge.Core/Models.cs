@@ -35,6 +35,9 @@ public class PairRequestMessage : MessageBase
 
     [JsonPropertyName("deviceName")]
     public string DeviceName { get; set; } = string.Empty;
+
+    [JsonPropertyName("appVersion")]
+    public string AppVersion { get; set; } = string.Empty;
 }
 
 public class PairSuccessMessage : MessageBase
@@ -46,6 +49,18 @@ public class PairSuccessMessage : MessageBase
 
     [JsonPropertyName("serverName")]
     public string ServerName { get; set; } = string.Empty;
+
+    [JsonPropertyName("latestApkVersion")]
+    public string LatestApkVersion { get; set; } = string.Empty;
+
+    [JsonPropertyName("apkDownloadPath")]
+    public string ApkDownloadPath { get; set; } = "/api/apk";
+
+    [JsonPropertyName("apkSizeBytes")]
+    public long ApkSizeBytes { get; set; }
+
+    [JsonPropertyName("releaseNotes")]
+    public string ReleaseNotes { get; set; } = string.Empty;
 }
 
 public class BarcodeScanMessage : MessageBase

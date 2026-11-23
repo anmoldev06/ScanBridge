@@ -20,6 +20,8 @@ public class AppSettings
     public bool AutoCheckUpdates { get; set; } = true;
     public string PairingToken { get; set; } = string.Empty;
     public string CustomDeviceName { get; set; } = string.Empty;
+    public List<string> TrustedDevices { get; set; } = new();
+    public bool RequireApproval { get; set; } = true;
 }
 
 public interface IKeyboardInjector
@@ -55,12 +57,26 @@ public class DeviceStatusEventArgs : EventArgs
     }
 }
 
+public class ConnectionApprovalRequest
+{
+    public string DeviceName { get; }
+    public string Endpoint { get; }
+
+    public ConnectionApprovalRequest(string deviceName, string endpoint)
+    {
+        DeviceName = deviceName;
+        Endpoint = endpoint;
+    }
+}
+
 public interface IBarcodeServer : IAsyncDisposable
 {
     ServerState State { get; }
     int Port { get; }
     string? ConnectedDevice { get; }
     string ServerName { get; set; }
+    Func<ConnectionApprovalRequest, Task<bool>>? ConnectionApprovalHandler { get; set; }
+    Func<string, string, bool>? IsDeviceTrustedChecker { get; set; }
     event EventHandler<BarcodeReceivedEventArgs>? BarcodeReceived;
     event EventHandler<DeviceStatusEventArgs>? DeviceStatusChanged;
     event EventHandler<ServerState>? StateChanged;
