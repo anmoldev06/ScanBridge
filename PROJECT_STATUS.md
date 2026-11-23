@@ -1,12 +1,52 @@
 # ScanBridge Project Status
 
-**Current Version:** 1.7.0  
-**Last Updated:** 2026-11-16  
-**Active Phase:** Spreadsheet Enter Auto-Row Fix & Desktop Windows OTA Updater
+**Current Version:** 1.8.0  
+**Last Updated:** 2026-11-23  
+**Active Phase:** Standalone Windows Installer Wizard & System Integration
 
 ---
 
-## 1. Latest Enhancements (v1.7.0)
+## 1. Latest Enhancements (v1.8.0)
+
+1. **Standalone Windows Installer App (`ScanBridge.Installer` -> `ScanBridge-Setup.exe`):**
+   - **Self-Contained Setup Wizard:** Built modern WPF .NET 10 standalone installer application (`ScanBridge-Setup.exe`) styled with Claude warm editorial design system (`#FAF9F5` canvas, `#181715` header, `#CC785C` coral accents).
+   - **Embedded Application Payload:** Embeds `ScanBridge.App.exe` directly inside installer resources; runs without needing any external installer dependencies (Inno Setup/WiX).
+   - **Customizable System Integration Options:**
+     - `[x] Create Desktop Shortcut`: Creates `%USERPROFILE%\Desktop\ScanBridge.lnk` with proper icons and working directory via COM.
+     - `[x] Pin to Taskbar`: Pins ScanBridge directly to the Windows 10/11 Taskbar using Explorer Command Handler `{90AA3A4E-1CBA-4233-B8BB-535773D48449}` and user-pinned shortcuts.
+     - `[x] Create Start Menu Shortcut`: Integrates with Windows Start Menu for instant Win key search.
+     - `[ ] Launch on Windows Startup`: Auto-configures `HKCU\...\Run` for background tray startup on PC boot.
+   - **Progress & Completion View:** Animated progress bar with step-by-step reporting, free disk space calculation, and 1-click `"Launch ScanBridge now"` checkbox.
+   - **Windows Add/Remove Programs (Uninstaller) Support:**
+     - Registers uninstaller in `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\ScanBridge`.
+     - Supports `--uninstall` CLI flag to cleanly purge application files, desktop shortcuts, taskbar pins, and registry entries.
+
+---
+
+## 2. Prior Enhancements (v1.7.1)
+
+1. **Multi-PC Discovery & Real-Time Server List (Android):**
+   - **Multi-PC Tracking Engine (`DiscoveryListener.kt`):** Replaced single-server holder with a concurrent server map keyed by `ip:port`. Listens for all incoming UDP beacons on port 8766.
+   - **Auto-Pruning:** Periodically purges offline PCs whose beacons haven't arrived in >6 seconds.
+   - **Available Computers UI (`ScannerScreen.kt`):**
+     - Lists all discovered PCs on the same Wi-Fi simultaneously with their PC Name, IP, and dynamic status badges.
+     - 1-tap `[CONNECT]` button for each discovered PC.
+     - Allows instant switching between PCs directly from the main scanning viewfinder.
+
+2. **Connection Approval & Authorization Protocol (Windows PC & Phone):**
+   - **Interactive Connection Request Overlay (`MainWindow.xaml`):**
+     - When an unapproved phone attempts to connect, the PC displays a Claude-styled modal: `"Incoming Connection Request: Device '...' (IP) wants to connect."`
+     - Prominently surfaces `[Accept & Connect]` and `[Decline]` buttons, with a `"Remember this device (auto-accept in future)"` checkbox.
+     - Automatically brings the ScanBridge desktop window to front and focuses it when a request arrives.
+   - **Protocol Handshake (`BarcodeWebSocketServer.cs` & `ScanBridgeWebSocketClient.kt`):**
+     - Server sends `pairing_pending` when awaiting user approval; phone displays an amber `"WAITING PC..."` badge with prompt guide.
+     - If user clicks `[Accept & Connect]`, PC sends `pair_success` and both devices transition to `CONNECTED`.
+     - If user clicks `[Decline]` or 35s timeout elapses, PC closes with `CONNECTION_DECLINED` / `CONNECTION_TIMEOUT`, and phone cleanly displays the reason.
+   - **Automated Verification:** Added 2 new unit tests for connection approval/decline in `WebSocketServerTests.cs` (28/28 tests passing).
+
+---
+
+## 2. Prior Enhancements (v1.7.0)
 
 1. **Spreadsheet Enter Auto-Commit & Next-Row Jump Fix (Excel, Google Sheets, Chromium):**
    - **Root Cause:** When `Ctrl+V` paste was injected, Windows often still reported modifier key state (`VK_CONTROL`) when `VK_RETURN` was fired. In Excel and Google Sheets, `Ctrl + Enter` commits the cell value **without moving the cursor to the next row**! Additionally, 65ms was too fast for Chromium's async clipboard handler in Google Sheets, causing the Enter keystroke to be dropped. QR codes also frequently had trailing `\r\n` characters that locked cells into multi-line edit mode.
