@@ -13,11 +13,29 @@ import java.net.InetAddress
 
 class DiscoveryListener(private val context: Context) {
 
+    data class DiscoveredServerEntry(
+        val payload: PairingPayload,
+        var lastSeenMs: Long
+    )
+
+    private val serverMap = java.util.concurrent.ConcurrentHashMap<String, DiscoveredServerEntry>()
+
+    private val _discoveredServers = MutableStateFlow<List<PairingPayload>>(emptyList())
+    val discoveredServers = _discoveredServers.asStateFlow()
+
     private val _discoveredServer = MutableStateFlow<PairingPayload?>(null)
     val discoveredServer = _discoveredServer.asStateFlow()
 
     private var job: Job? = null
     private var multicastLock: WifiManager.MulticastLock? = null
+
+    private fun refreshServerList() {
+        val now = System.currentTimeMillis()
+        serverMap.entries.removeIf { (now - it.value.lastSeenMs) > 6000 }
+        val list = serverMap.values.sortedByDescending { it.lastSeenMs }.map { it.payload }
+        _discoveredServers.value = list
+        _discoveredServer.value = list.firstOrNull()
+    }
 
     fun startListening() {
         if (job?.isActive == true) return
@@ -35,7 +53,7 @@ class DiscoveryListener(private val context: Context) {
             try {
                 socket = DatagramSocket(8766).apply {
                     broadcast = true
-                    soTimeout = 3000
+                    soTimeout = 2500
                 }
 
                 // Send initial probe
@@ -73,15 +91,18 @@ class DiscoveryListener(private val context: Context) {
                                     token = token,
                                     name = name
                                 )
-                                _discoveredServer.value = payload
+                                val key = "$ip:$port"
+                                serverMap[key] = DiscoveredServerEntry(payload, System.currentTimeMillis())
                             }
                         }
                     } catch (e: Exception) {
                         // Socket timeout, loop continues
                     }
 
-                    // Periodically send a probe if none discovered yet
-                    if (_discoveredServer.value == null) {
+                    refreshServerList()
+
+                    // Periodically send a probe if no servers discovered yet
+                    if (serverMap.isEmpty()) {
                         try {
                             val probeData = "{\"scanbridge\":true}".toByteArray()
                             val probePacket = DatagramPacket(

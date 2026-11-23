@@ -49,8 +49,14 @@ data class PairingPayload(
 enum class ConnectionState {
     DISCONNECTED,
     CONNECTING,
+    WAITING_APPROVAL,
     CONNECTED,
     ERROR
+}
+
+enum class ScannerMode {
+    BARCODE,
+    OCR
 }
 
 data class ScannerSettings(
@@ -59,5 +65,6 @@ data class ScannerSettings(
     val vibrationEnabled: Boolean = true,
     val autoZoomEnabled: Boolean = false,
     val duplicateWindowMs: Long = 1000L,
-    val isBackCamera: Boolean = true
+    val isBackCamera: Boolean = true,
+    val useModernUi: Boolean = true
 )

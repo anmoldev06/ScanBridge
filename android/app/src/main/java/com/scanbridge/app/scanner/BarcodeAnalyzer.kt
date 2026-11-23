@@ -1,5 +1,8 @@
 package com.scanbridge.app.scanner
 
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
@@ -22,7 +25,18 @@ class BarcodeAnalyzer(
 ) : ImageAnalysis.Analyzer {
 
     @Volatile
+    var isOcrCapturePending: Boolean = false
+
+    var onOcrFrameCaptured: ((Bitmap) -> Unit)? = null
+
+    @Volatile
     var isScanningActive: Boolean = false
+        set(value) {
+            field = value
+            if (!value) {
+                resetConsensus()
+            }
+        }
 
     // Real on-screen viewfinder geometry (in physical screen pixels)
     @Volatile
@@ -37,6 +51,23 @@ class BarcodeAnalyzer(
     var boxRight: Float = 880f
     @Volatile
     var boxBottom: Float = 1280f
+
+    // Multi-frame consensus debouncing state (Reread Redundancy Engine)
+    @Volatile
+    private var pendingCandidateValue: String? = null
+    @Volatile
+    private var pendingCandidateFormat: Int = 0
+    @Volatile
+    private var consecutiveMatchCount: Int = 0
+    @Volatile
+    private var lastCandidateTimestamp: Long = 0L
+
+    fun resetConsensus() {
+        pendingCandidateValue = null
+        pendingCandidateFormat = 0
+        consecutiveMatchCount = 0
+        lastCandidateTimestamp = 0L
+    }
 
     fun updateViewfinderGeometry(
         sWidth: Float,
@@ -83,6 +114,29 @@ class BarcodeAnalyzer(
 
     @OptIn(ExperimentalGetImage::class)
     override fun analyze(imageProxy: ImageProxy) {
+        if (isOcrCapturePending) {
+            isOcrCapturePending = false
+            try {
+                val rawBitmap = imageProxy.toBitmap()
+                val rotation = imageProxy.imageInfo.rotationDegrees
+                val orientedBitmap = if (rotation != 0) {
+                    val matrix = Matrix().apply { postRotate(rotation.toFloat()) }
+                    Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true).also {
+                        if (it != rawBitmap) {
+                            rawBitmap.recycle()
+                        }
+                    }
+                } else {
+                    rawBitmap
+                }
+                onOcrFrameCaptured?.invoke(orientedBitmap)
+            } catch (e: Exception) {
+                Log.e("ScanBridge", "Failed to convert ImageProxy to bitmap", e)
+            }
+            imageProxy.close()
+            return
+        }
+
         if (!isScanningActive) {
             imageProxy.close()
             return
@@ -119,25 +173,24 @@ class BarcodeAnalyzer(
                 val boxCenterX = (bLeft + bRight) / 2f
                 val boxCenterY = (bTop + bBottom) / 2f
 
-                // Inset padding (10px) to guarantee code is strictly inside the visible border
-                val inset = 10f
-
-                // Filter candidates: Barcode center MUST be inside the on-screen square boundary!
+                // Strict Viewfinder Enclosure: Barcode center MUST be inside the on-screen viewfinder boundary!
                 val insideBoxBarcodes = barcodes.filter { barcode ->
                     val box = barcode.boundingBox ?: return@filter false
                     // Map barcode center from camera image coordinates to physical screen pixels
                     val screenX = box.centerX() * scale + offsetX
                     val screenY = box.centerY() * scale + offsetY
 
-                    screenX in (bLeft + inset)..(bRight - inset) && screenY in (bTop + inset)..(bBottom - inset)
+                    screenX in bLeft..bRight && screenY in bTop..bBottom
                 }
 
-                // If no barcode/QR is inside the on-screen square boundary, REJECT EVERYTHING!
-                if (insideBoxBarcodes.isEmpty()) return@addOnSuccessListener
+                // If no barcode is inside the visible viewfinder box, DISCARD COMPLETELY!
+                if (insideBoxBarcodes.isEmpty()) {
+                    return@addOnSuccessListener
+                }
 
-                // If multiple codes are inside the square, pick the one CLOSEST to the center crosshair
-                val targetBarcode = insideBoxBarcodes.minByOrNull { barcode ->
-                    val box = barcode.boundingBox!!
+                // Pick candidate closest to center crosshair among barcodes inside the box
+                val targetBarcode: Barcode = insideBoxBarcodes.minByOrNull { barcode ->
+                    val box = barcode.boundingBox ?: return@minByOrNull Float.MAX_VALUE
                     val screenX = box.centerX() * scale + offsetX
                     val screenY = box.centerY() * scale + offsetY
                     val dx = screenX - boxCenterX
@@ -146,17 +199,55 @@ class BarcodeAnalyzer(
                 } ?: return@addOnSuccessListener
 
                 val rawValue = targetBarcode.rawValue
-                if (rawValue.isNullOrEmpty()) return@addOnSuccessListener
+                if (rawValue.isNullOrBlank()) return@addOnSuccessListener
+                val format = targetBarcode.format
+
+                // Reject empty or obvious noise (e.g. ITF requires at least 4 digits)
+                if (format == Barcode.FORMAT_ITF && rawValue.length < 4) {
+                    return@addOnSuccessListener
+                }
 
                 val now = System.currentTimeMillis()
+
+                // Multi-frame redundancy ONLY for checksum-less 1D barcodes (ITF and Codabar).
+                // For all standard barcodes (QR, DataMatrix, Code 128, EAN, UPC, Code 93, Aztec, PDF417):
+                // Instant 1-shot scan on the first frame!
+                val requiredMatches = when (format) {
+                    Barcode.FORMAT_ITF, Barcode.FORMAT_CODABAR -> 2
+                    else -> 1
+                }
+
+                if (requiredMatches > 1) {
+                    val sameCandidate = rawValue == pendingCandidateValue && format == pendingCandidateFormat
+                    val withinInterFrameWindow = (now - lastCandidateTimestamp) < 1000L
+
+                    if (sameCandidate && withinInterFrameWindow) {
+                        consecutiveMatchCount++
+                        lastCandidateTimestamp = now
+                    } else {
+                        pendingCandidateValue = rawValue
+                        pendingCandidateFormat = format
+                        consecutiveMatchCount = 1
+                        lastCandidateTimestamp = now
+                        return@addOnSuccessListener
+                    }
+
+                    if (consecutiveMatchCount < requiredMatches) {
+                        return@addOnSuccessListener
+                    }
+                }
+
+                // Consensus verified or 1-shot scan! Check duplicate suppression window
                 val isSameBarcode = rawValue == lastBarcodeValue
                 val withinSuppressionWindow = (now - lastBarcodeTimestamp) < duplicateWindowMs
 
                 if (!isSameBarcode || !withinSuppressionWindow) {
                     lastBarcodeValue = rawValue
                     lastBarcodeTimestamp = now
+                    resetConsensus()
 
                     val formatName = getFormatName(targetBarcode.format)
+                    Log.d("ScanBridgeBarcode", "Triggering scan: $rawValue ($formatName)")
                     onBarcodeDetected(
                         ScannedBarcodeResult(
                             rawValue = rawValue,
@@ -190,6 +281,71 @@ class BarcodeAnalyzer(
             Barcode.FORMAT_DATA_MATRIX -> "DATA_MATRIX"
             Barcode.FORMAT_ITF -> "ITF-14"
             else -> "UNKNOWN"
+        }
+    }
+
+    companion object {
+        fun isValidEan13(s: String): Boolean {
+            if (s.length != 13 || !s.all { it.isDigit() }) return false
+            var sum = 0
+            for (i in 0 until 12) {
+                val d = s[i] - '0'
+                sum += if (i % 2 == 0) d else d * 3
+            }
+            val check = (10 - (sum % 10)) % 10
+            return check == (s[12] - '0')
+        }
+
+        fun isValidEan8(s: String): Boolean {
+            if (s.length != 8 || !s.all { it.isDigit() }) return false
+            var sum = 0
+            for (i in 0 until 7) {
+                val d = s[i] - '0'
+                sum += if (i % 2 == 0) d * 3 else d
+            }
+            val check = (10 - (sum % 10)) % 10
+            return check == (s[7] - '0')
+        }
+
+        fun isValidUpcA(s: String): Boolean {
+            if (s.length != 12 || !s.all { it.isDigit() }) return false
+            var sum = 0
+            for (i in 0 until 11) {
+                val d = s[i] - '0'
+                sum += if (i % 2 == 0) d * 3 else d
+            }
+            val check = (10 - (sum % 10)) % 10
+            return check == (s[11] - '0')
+        }
+
+        fun isValidItf(s: String): Boolean {
+            if (s.length < 6 || s.length % 2 != 0 || !s.all { it.isDigit() }) return false
+            if (s.length == 14) {
+                var sum = 0
+                for (i in 0 until 13) {
+                    val d = s[i] - '0'
+                    sum += if (i % 2 == 0) d * 3 else d
+                }
+                val check = (10 - (sum % 10)) % 10
+                return check == (s[13] - '0')
+            }
+            return true
+        }
+
+        fun isValidCode39(s: String): Boolean {
+            return s.length >= 2
+        }
+
+        fun isBarcodeFormatValid(format: Int, rawValue: String): Boolean {
+            if (rawValue.isBlank()) return false
+            return when (format) {
+                Barcode.FORMAT_EAN_13 -> isValidEan13(rawValue)
+                Barcode.FORMAT_EAN_8 -> isValidEan8(rawValue)
+                Barcode.FORMAT_UPC_A -> isValidUpcA(rawValue)
+                Barcode.FORMAT_ITF -> isValidItf(rawValue)
+                Barcode.FORMAT_CODE_39 -> isValidCode39(rawValue)
+                else -> true
+            }
         }
     }
 }

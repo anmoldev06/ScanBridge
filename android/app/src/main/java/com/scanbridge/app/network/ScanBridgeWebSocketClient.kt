@@ -16,11 +16,13 @@ interface WebSocketListenerCallback {
     fun onAckReceived(scanId: String)
     fun onLatencyMeasured(latencyMs: Long)
     fun onError(error: String)
+    fun onServerUpdateAvailable(version: String, downloadUrl: String, sizeBytes: Long, notes: String) {}
 }
 
 class ScanBridgeWebSocketClient(
     private val callback: WebSocketListenerCallback,
-    private val deviceNameProvider: () -> String = { "${Build.MANUFACTURER} ${Build.MODEL}".trim() }
+    private val deviceNameProvider: () -> String = { "${Build.MANUFACTURER} ${Build.MODEL}".trim() },
+    private val appVersionProvider: () -> String = { "1.3.0" }
 ) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
@@ -101,11 +103,13 @@ class ScanBridgeWebSocketClient(
     private fun sendPairHandshake(ws: WebSocket, token: String) {
         val customName = try { deviceNameProvider() } catch (e: Exception) { "" }
         val deviceName = if (customName.isNotBlank()) customName.trim() else "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+        val appVer = try { appVersionProvider() } catch (e: Exception) { "1.3.0" }
         val pairJson = JSONObject().apply {
             put("type", "pair")
             put("protocolVersion", 1)
             put("token", token)
             put("deviceName", deviceName)
+            put("appVersion", appVer)
         }.toString()
 
         ws.send(pairJson)
@@ -115,10 +119,25 @@ class ScanBridgeWebSocketClient(
         try {
             val json = JSONObject(text)
             when (json.optString("type")) {
+                "pairing_pending" -> {
+                    val msg = json.optString("message", "Waiting for PC approval...")
+                    currentConnectionState = ConnectionState.WAITING_APPROVAL
+                    callback.onStateChanged(ConnectionState.WAITING_APPROVAL, msg)
+                }
                 "pair_success" -> {
                     currentConnectionState = ConnectionState.CONNECTED
                     startHeartbeat()
                     flushPendingQueue()
+
+                    val latestApkVer = json.optString("latestApkVersion", "").trim()
+                    val downloadPath = json.optString("apkDownloadPath", "/api/apk")
+                    val sizeBytes = json.optLong("apkSizeBytes", 0L)
+                    val notes = json.optString("releaseNotes", "Local update from PC")
+                    val pairing = currentPairing
+                    if (latestApkVer.isNotEmpty() && pairing != null) {
+                        val downloadUrl = "http://${pairing.ip}:${pairing.port}$downloadPath"
+                        callback.onServerUpdateAvailable(latestApkVer, downloadUrl, sizeBytes, notes)
+                    }
                 }
                 "ack" -> {
                     val scanId = json.optString("scanId")
@@ -139,9 +158,21 @@ class ScanBridgeWebSocketClient(
                 "error" -> {
                     val code = json.optString("code")
                     val message = json.optString("message")
-                    callback.onError("Server error [$code]: $message")
-                    if (code == "AUTH_FAILED") {
+                    if (code == "CONNECTION_DECLINED") {
+                        isManuallyDisconnected = true
+                        currentConnectionState = ConnectionState.ERROR
+                        callback.onError("Connection declined by PC user")
                         disconnect()
+                    } else if (code == "CONNECTION_TIMEOUT") {
+                        isManuallyDisconnected = true
+                        currentConnectionState = ConnectionState.ERROR
+                        callback.onError("Connection request timed out on PC")
+                        disconnect()
+                    } else {
+                        callback.onError("Server error [$code]: $message")
+                        if (code == "AUTH_FAILED") {
+                            disconnect()
+                        }
                     }
                 }
             }

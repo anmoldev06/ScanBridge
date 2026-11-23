@@ -45,38 +45,82 @@ class AppUpdater(private val context: Context) {
     val status = _status.asStateFlow()
 
     private val githubRepo = "anmoldev06/ScanBridge"
-    private val githubToken: String = ""
 
     /**
-     * Checks GitHub Releases for a newer version than current version.
+     * Checks for updates. Prioritizes local PC on Wi-Fi if pcIp is provided,
+     * falling back to public GitHub Releases.
      */
-    suspend fun checkForUpdates(currentVersion: String, isManualCheck: Boolean = false) = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdates(
+        currentVersion: String,
+        isManualCheck: Boolean = false,
+        pcIp: String = "",
+        pcPort: Int = 8765
+    ) = withContext(Dispatchers.IO) {
         try {
             _status.value = UpdateStatus.Checking
 
+            // 1. Try Local PC Wi-Fi check first if PC IP is available
+            if (pcIp.isNotBlank()) {
+                try {
+                    val pcReq = Request.Builder()
+                        .url("http://$pcIp:$pcPort/api/version")
+                        .header("User-Agent", "ScanBridge-Android-App")
+                        .build()
+
+                    client.newCall(pcReq).execute().use { pcResp ->
+                        if (pcResp.isSuccessful) {
+                            val body = pcResp.body?.string() ?: ""
+                            val json = JSONObject(body)
+                            val pcVer = json.optString("version", "").trim()
+                            val apkUrlPath = json.optString("apkUrl", "/api/apk")
+                            val apkSize = json.optLong("sizeBytes", 0L)
+                            val notes = json.optString("releaseNotes", "Local Wi-Fi update from PC")
+
+                            if (pcVer.isNotEmpty() && isNewerVersion(currentVersion, pcVer)) {
+                                val fullUrl = if (apkUrlPath.startsWith("http")) apkUrlPath else "http://$pcIp:$pcPort$apkUrlPath"
+                                val sizeMb = if (apkSize > 0) apkSize / (1024f * 1024f) else 0f
+                                _status.value = UpdateStatus.UpdateAvailable(
+                                    currentVersion = currentVersion,
+                                    latestVersion = pcVer,
+                                    releaseNotes = notes,
+                                    downloadUrl = fullUrl,
+                                    apkSizeMb = sizeMb
+                                )
+                                return@withContext
+                            } else {
+                                if (isManualCheck) {
+                                    _status.value = UpdateStatus.UpToDate
+                                } else {
+                                    _status.value = UpdateStatus.Idle
+                                }
+                                return@withContext
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    // Local PC not reachable or off Wi-Fi, proceed to fallback
+                }
+            }
+
+            // 2. Fallback to GitHub Releases (Public check only, no private authorization tokens)
             val reqBuilder = Request.Builder()
                 .url("https://api.github.com/repos/$githubRepo/releases/latest")
                 .header("Accept", "application/vnd.github.v3+json")
                 .header("User-Agent", "ScanBridge-Android-App")
 
-            if (githubToken.isNotBlank()) {
-                reqBuilder.header("Authorization", "Bearer $githubToken")
-            }
-
             val request = reqBuilder.get().build()
 
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    if (response.code == 404) {
-                        // No releases created yet on GitHub
+                    if (response.code == 404 || response.code == 401 || response.code == 403) {
                         if (isManualCheck) {
-                            _status.value = UpdateStatus.UpToDate
+                            _status.value = UpdateStatus.Error("Connect to PC on Wi-Fi to check for local updates.")
                         } else {
                             _status.value = UpdateStatus.Idle
                         }
                         return@withContext
                     }
-                    _status.value = if (isManualCheck) UpdateStatus.Error("GitHub response error (${response.code})") else UpdateStatus.Idle
+                    _status.value = if (isManualCheck) UpdateStatus.Error("Update server unavailable") else UpdateStatus.Idle
                     return@withContext
                 }
 
@@ -142,11 +186,6 @@ class AppUpdater(private val context: Context) {
             val reqBuilder = Request.Builder()
                 .url(downloadUrl)
                 .header("User-Agent", "ScanBridge-Android-App")
-
-            if (downloadUrl.contains("api.github.com") && githubToken.isNotBlank()) {
-                reqBuilder.header("Authorization", "Bearer $githubToken")
-                reqBuilder.header("Accept", "application/octet-stream")
-            }
 
             val request = reqBuilder.get().build()
 
