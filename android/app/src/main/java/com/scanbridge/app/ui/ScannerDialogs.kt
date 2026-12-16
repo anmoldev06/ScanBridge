@@ -355,7 +355,7 @@ fun SettingsDialog(
                                         fontWeight = FontWeight.Medium
                                     )
                                     Text(
-                                        text = "Version 1.4.0 (Build 10)",
+                                        text = "Version 1.4.3 (Build 13)",
                                         color = AppleLabelSecondary,
                                         fontSize = 11.sp
                                     )

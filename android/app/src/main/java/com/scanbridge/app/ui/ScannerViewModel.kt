@@ -641,15 +641,14 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         )
         wsClient.sendBarcode(barcodeMsg)
 
-        // 3. UI update & Auto-release trigger after successful scan
+        // 3. UI update & Auto-release hold trigger after successful scan (preserve Hands-Free Lock Mode)
         autoZoomJob?.cancel()
         _uiState.update {
             it.copy(
                 lastBarcode = result.rawValue,
                 lastFormat = result.format,
                 scanCount = it.scanCount + 1,
-                isTriggerHeld = false,
-                isHandsFreeLocked = false
+                isTriggerHeld = false
             )
         }
         syncAnalyzerScanningState()
