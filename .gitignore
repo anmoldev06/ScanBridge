@@ -10,6 +10,7 @@ obj/
 *.userprefs
 *.pdb
 crash.log
+dist/windows/ScanBridge.App.exe
 
 # Android / Gradle / Kotlin
 .gradle/

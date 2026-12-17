@@ -48,7 +48,7 @@ Everything runs **100% locally over your Wi-Fi network** with no cloud servers, 
 ## 🚀 Quick Start
 
 ### 1. Install the Windows Receiver
-Download and run **`ScanBridge-Setup.exe`** from the [Latest Release](https://github.com/anmoldev06/ScanBridge/releases/latest) (or run the portable single-file `ScanBridge.App.exe` directly with zero installation).
+Download and run **`ScanBridge-Setup.exe`** from the [Latest Release](https://github.com/anmoldev06/ScanBridge/releases/latest).
 - Choose whether to create a **Desktop Shortcut**, **Pin to Taskbar**, or **Launch on Windows Startup**.
 
 ### 2. Install the Android Scanner
@@ -117,7 +117,7 @@ ScanBridge/
 │   └── ScanBridge.Tests/            # xUnit automated test suite (28 tests)
 ├── dist/                            # Release deliverables
 │   ├── android/                     # ScanBridge-release.apk
-│   └── windows/                     # ScanBridge-Setup.exe & ScanBridge.App.exe
+│   └── windows/                     # ScanBridge-Setup.exe
 ├── docs/                            # Documentation assets (logo.png)
 ├── AGENTS.md                        # AI Agent & Developer Reference Guide
 ├── DESIGN-claude.md                 # Warm editorial design tokens
@@ -161,5 +161,4 @@ cd android
 ## 📦 Release Deliverables
 
 - **Windows Setup Wizard:** [`dist/windows/ScanBridge-Setup.exe`](dist/windows/ScanBridge-Setup.exe)
-- **Windows Portable App:** [`dist/windows/ScanBridge.App.exe`](dist/windows/ScanBridge.App.exe)
 - **Android Release APK:** [`dist/android/ScanBridge-release.apk`](dist/android/ScanBridge-release.apk)
